@@ -27,4 +27,9 @@ for k in range(19):
     a = np.fromfile(f"{P}/want{k}.raw", np.float32).reshape(2, -1).astype(float); b = wav(f); n = min(a.shape[1], b.shape[1]); a, b = a[:, :n], b[:, :n]; u = under(a, b); d = 20 * np.log10(rms(b) / rms(a)); c = np.abs(bands(a) - bands(b)); loud = bands(a) > bands(a).max() - 30
     w = (abs(d) > 1.5 or c[loud].max() > 4) if k in LOOSE else u < 60; bad += bool(w)
     print("WRONG" if w else "same ", "sound type", k, "difference %.0f dB under the sound, level %+.2f dB, largest band %.1f dB, peak %.3f" % (u, d, c[loud].max(), abs(b).max()))
+    if w:                                                             # where: each note by itself, moved a few samples
+        for z in open(f"{P}/n{k}.txt"):
+            at = int(z.split()[0]); A = a[:, at:at + 30000]; best = max((under(A, b[:, at + g:at + g + 30000]), g) for g in range(-40, 41)); print("   note at", at, "moved by", best[1], "%.0f dB under, level %+.2f" % (best[0], 20 * np.log10(rms(b[:, at:at + 30000]) / rms(A))), "first ms", [round(20 * np.log10(rms(b[:, at + q:at + q + 2400]) / rms(a[:, at + q:at + q + 2400])), 2) for q in range(0, 24000, 4800)])
+        if k in (2, 7): print("   ", open(f"{O}/knobs {k}.txt", errors="replace").read())
 ok = "END" in open(f"{O}/log.txt", errors="replace").read(); print("REAPER reached the end:", ok, " wrong:", bad); sys.exit(bool(bad or not ok))
+

@@ -50,7 +50,10 @@ local function main()
   end
   for k = AU and 19 or 0, 18 do local s, n = rd(PARTS .. "/k" .. k .. ".state"), {} if not s then log("no part", k) break end
     for l in io.lines(PARTS .. "/n" .. k .. ".txt") do local at, p = l:match("(%d+) (%d+)") n[#n + 1] = { at / 48000, tonumber(p) } end
-    if not state(s) then log("STATE REFUSED", k) end notes(n) wait(.3) render("type " .. k) end
+    if not state(s) then log("STATE REFUSED", k) end notes(n) wait(.3) render("type " .. k)
+    local t = {} for i = 0, r.TrackFX_GetNumParams(tr, fx) - 1 do local _, nm = r.TrackFX_GetParamName(tr, fx, i, "") if not nm:find("^MIDI CC") then t[#t + 1] = nm .. "=" .. select(2, r.TrackFX_GetFormattedParamValue(tr, fx, i, "")) end end
+    local _, cnt = r.MIDI_CountEvts(r.GetActiveTake(item)) for i = 0, cnt - 1 do local _, _, _, a, b, _, p, v = r.MIDI_GetNote(r.GetActiveTake(item), i) t[#t + 1] = string.format("note %d %.3f to %.3f loud %d", p, a, b, v) end
+    wr(OUT .. "/knobs " .. k .. ".txt", table.concat(t, "; ") .. "\n") end
   for i = 1, 12 do r.TrackFX_Delete(tr, 0) wait(.2) r.TrackFX_AddByName(tr, ADD, false, -1) r.TrackFX_Show(tr, 0, 3) wait(.2) end log("put in and taken out 12 times")
   r.Main_OnCommand(40859, 0) wait(1)
 end
