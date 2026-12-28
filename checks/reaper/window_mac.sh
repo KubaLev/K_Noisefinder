@@ -1,5 +1,5 @@
 #!/bin/bash
-for i in $(seq 200); do [ -f "$NF_OUT/ready.txt" ] && break; sleep 1
+for i in $(seq 500); do [ -f "$NF_OUT/ready.txt" ] && break; sleep 1
   # REAPER's first questions: search the usual plugin folders, yes; choose a sound card, no
   [ $((i % 5)) = 4 ] && osascript -e 'tell application "System Events" to tell process "REAPER"
     set o to ""

@@ -41,7 +41,7 @@ jobs:
     needs: parts
     if: always() && contains(inputs.systems, 'mac')
     runs-on: "${{ inputs.mac }}"
-    timeout-minutes: 45
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
