@@ -6,6 +6,7 @@ on:
       run: { description: "The build run whose zips are tested", default: "52344299398" }
       parts: { description: "A run of this test whose parts are used again (empty: make them)", default: "" }
       mac: { description: "Which Mac: macos-26 (Apple silicon) or macos-26-intel", default: "macos-26" }
+      zip: { description: "mac-apple or mac-intel: which machine made the Mac zip", default: "mac-apple" }
       systems: { description: "linux, mac, windows", default: "linux mac windows" }
 permissions: { contents: read, actions: read }
 env: { REAPER: "https://www.reaper.fm/files/7.x/reaper786" }
@@ -47,7 +48,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: parts, path: parts, run-id: "${{ inputs.parts || github.run_id }}", github-token: "${{ github.token }}" }
       - uses: actions/download-artifact@v4
-        with: { name: mac-apple, path: zip, run-id: "${{ inputs.run }}", github-token: "${{ github.token }}" }
+        with: { name: "${{ inputs.zip }}", path: zip, run-id: "${{ inputs.run }}", github-token: "${{ github.token }}" }
       - name: Install by the note
         run: |
           shasum -a 256 zip/*.zip; mkdir -p ~/Downloads; ditto -x -k zip/*.zip ~/Downloads; sudo installer -pkg "$HOME/Downloads/K_Noisefinder for Mac/Install K_Noisefinder.pkg" -target /

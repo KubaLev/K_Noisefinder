@@ -5,6 +5,7 @@ on:
     inputs:
       run: { description: "The build run", default: "52364406399" }
       mac: { description: "Which Mac", default: "macos-26-intel" }
+      zip: { description: "mac-apple or mac-intel: which machine made it", default: "mac-apple" }
 permissions: { contents: read, actions: read }
 jobs:
   installer:
@@ -13,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { name: mac-apple, path: in, run-id: "${{ inputs.run }}", github-token: "${{ github.token }}" }
+        with: { name: "${{ inputs.zip }}", path: in, run-id: "${{ inputs.run }}", github-token: "${{ github.token }}" }
       - name: The finished zip
         run: |
           cp in/*.zip "K_Noisefinder for Mac.zip"; shasum -a 256 "K_Noisefinder for Mac.zip"; HOMEBREW_NO_AUTO_UPDATE=1 brew install -q cliclick > /dev/null 2>&1 || echo "no cliclick"
