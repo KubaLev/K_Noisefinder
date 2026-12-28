@@ -4,15 +4,22 @@ for i in $(seq 200); do [ -f "$NF_OUT/ready.txt" ] && break; sleep 1
   [ $((i % 5)) = 4 ] && osascript -e 'tell application "System Events" to tell process "REAPER"
     set o to ""
     repeat with w in windows
-      set o to o & name of w & "; "
-      if exists button "No" of w and name of w does not contain "canning" then
-        if name of w contains "ortable" then
-          click button "Yes" of w
-        else
-          click button "No" of w
+      try
+        set n to (name of w) as text
+        set o to o & n & "; "
+        if n does not contain "canning" and (exists (button "No" of w)) then
+          set q to n
+          repeat with t in static texts of w
+            set q to q & " " & ((value of t) as text)
+          end repeat
+          if q contains "ortable" then
+            click button "Yes" of w
+          else
+            click button "No" of w
+          end if
+          return "answered: " & q
         end if
-        return "answered " & name of w
-      end if
+      end try
     end repeat
     return o
   end tell' 2>&1 | sort -u
