@@ -6,7 +6,7 @@ set -e
 here="$(cd "$(dirname "$0")" && pwd)"; export NF="$(realpath "$1")"; export NF_WAVS="${2:-}"; export NF_BUILD="${NF_BUILD:-$here/build}"; J="${JOBS:-4}"; mkdir -p "$NF_BUILD"; cd "$NF_BUILD"
 [ -d WDL ] || git clone -q --depth 1 https://github.com/justinfrankel/WDL.git
 [ -d JUCE ] || git clone -q --depth 1 -b 9.0.7 https://github.com/juce-framework/JUCE.git
-echo "1. translate"; python3 "$here/tools/K_JSFX to C v1.00.py" "$NF" "$here/Engine" "$here/tools/K_JSFX runner v1.4.py"
+echo "1. translate"; python3 "$here/tools/K_JSFX to C v1.01.py" "$NF" "$here/Engine" "$here/tools/K_JSFX runner v1.4.py"
 echo "2. the original in REAPER's published compiler, and the translation"; E=WDL/WDL/eel2; F="-O2 -w -fPIC -DWDL_FFT_REALSIZE=8 -DNDEBUG"
 if [ ! -f fft.o ]; then nasm -D AMD64ABI -f elf64 $E/asm-nseel-x64-sse.asm -o asm.o; for f in caltab compiler eval lextab ram yylex cfunc; do [ -f $E/nseel-$f.c ] && gcc $F -c $E/nseel-$f.c; done; gcc $F -c WDL/WDL/fft.c; fi
 g++ $F -IWDL -c "$here/checks/original.cpp"; g++ -shared -Wl,-Bsymbolic -o libref.so asm.o nseel-*.o fft.o original.o 2>/dev/null

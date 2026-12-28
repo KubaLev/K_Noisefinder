@@ -169,6 +169,7 @@ NfEditor::NfEditor(NfProcessor& p) : AudioProcessorEditor(p), nf(p), wave(*this)
     for (auto& q : places) for (auto* k : nf.knobs) if (k->number == q.number) put(k, q.page, q.name);
     for (auto* k : nf.knobs) if (! placed.contains(k->number) && k->number != 48) put(k, 4, k->param->getName(40));       // a knob a newer NoiseFinder brings is never lost. 48: the kind of dirt is always Tape in new sounds
     keyboard.setAvailableRange(36, 96); keyboard.setOctaveForMiddleC(4);
+    keyboard.setColour(juce::MidiKeyboardComponent::keyDownOverlayColourId, juce::Colour(0xff8c8c92)); keyboard.setColour(juce::MidiKeyboardComponent::mouseOverKeyOverlayColourId, juce::Colour(0x408c8c92));
     kinds.setTextWhenNothingSelected("Sound type");
     setResizable(true, true);
     setResizeLimits(860, 620, 1600, 1200);

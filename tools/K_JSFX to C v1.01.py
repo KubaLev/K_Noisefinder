@@ -1,6 +1,6 @@
-# K_JSFX to C v1.00 - turns a JSFX's sound code into a C++ class that needs no REAPER.
+# K_JSFX to C v1.01 - turns a JSFX's sound code into a C++ class that needs no REAPER.
 #
-#   python3 "K_JSFX to C v1.00.py" <plugin.jsfx> <out folder> [<K_JSFX runner v1.4.py>]
+#   python3 "K_JSFX to C v1.01.py" <plugin.jsfx> <out folder> [<K_JSFX runner v1.4.py>]
 #
 # Writes nf_engine.h and nf_engine.cpp (class NfEngine, on top of nf_base.h). @init, @slider, @block, @sample and @serialize are
 # translated, @gfx isn't. Works on every NoiseFinder version, so a fix in the REAPER version is translated again, never typed again.
@@ -125,13 +125,13 @@ class T:
     def bit(self):
         a = self.cmp()
         while self.pk() in ("&", "|"):
-            o = self.eat(); a = "%s(%s, %s)" % ("andi" if o == "&" else "ori", a, self.cmp())
+            o = self.eat(); a = self.inorder("andi" if o == "&" else "ori", a, self.cmp())
         return a
 
     def cmp(self):
         a = self.add()
         while self.pk() in ("<", ">", "<=", ">=", "==", "!="):
-            o = self.eat(); a = "%s(%s, %s)" % ({"<": "lt", "<=": "le", ">": "gt", ">=": "ge", "==": "same", "!=": "diff"}[o], a, self.add())
+            o = self.eat(); a = self.inorder({"<": "lt", "<=": "le", ">": "gt", ">=": "ge", "==": "same", "!=": "diff"}[o], a, self.add())
         return a
 
     def row(self, op, lower, code):
@@ -149,7 +149,7 @@ class T:
         j = self.i; a = self.un()
         while self.pk() == "%":
             if j and self.t[j - 1][1] in ("*", "/"): self.odd("% after " + self.t[j - 1][1])
-            self.eat(); a = "md(%s, %s)" % (a, self.un())
+            self.eat(); a = self.inorder("md", a, self.un())
         return a
 
     def un(self):
@@ -161,7 +161,7 @@ class T:
             self.eat(); return "b(!tr(%s))" % self.un()
         a = self.prim()
         if self.pk() == "^":
-            self.eat(); return "power(%s, %s)" % (a, self.un())
+            self.eat(); return self.inorder("power", a, self.un())
         return a
 
     def prim(self):
@@ -204,16 +204,23 @@ class T:
             self.eat(); i = "0.0" if self.pk() == "]" else self.assign(); self.eat("]"); a = "mm(%s + %s)" % (a, i)
         return a
 
+    # C++ may work out a function's values in any order, and Windows does it from the right. Where one of them does something (a call, a random number,
+    # a value stored), they are written out one after another, from the left, as REAPER does it.
+    def inorder(self, name, *a):
+        if len(a) > 1 and any(re.search(r"\b[uf]_\w+\(|\({|[^=!<>]=[^=]", x) for x in a) and sum(not re.fullmatch(r"[-(). \de]+", x) for x in a) > 1:
+            return "({ %s %s(%s); })" % (" ".join("const double q%d_ = %s;" % (i, x) for i, x in enumerate(a)), name, ", ".join("q%d_" % i for i in range(len(a))))
+        return "%s(%s)" % (name, ", ".join(a))
+
     def call(self, n, a):
         if n in self.args:
             if len(a) != self.args[n]:
                 raise SyntaxError("%s wants %d values and gets %d" % (n, self.args[n], len(a)))
-            return "u_%s(%s)" % (n, ", ".join(a))
+            return self.inorder("u_" + n, *a)
         if n == "slider": return "sl(%s)" % a[0]
         if len(a) == 1 and n in MATH1: return "%s(%s)" % (MATH1[n], a[0])
-        if len(a) == 2 and n in MATH2: return "%s(%s, %s)" % (MATH2[n], a[0], a[1])
+        if len(a) == 2 and n in MATH2: return self.inorder(MATH2[n], a[0], a[1])
         if HOST.get(n) == len(a):
-            return "f_%s(%s%s)" % (n, ", ".join(a), ", v_samplesblock" if n == "midirecv" else "")
+            return self.inorder("f_" + n, *(a + (["v_samplesblock"] if n == "midirecv" else [])))
         raise SyntaxError("not covered: %s with %d values" % (n, len(a)))
 
 
@@ -237,7 +244,7 @@ def main():
     if kinds: kinds = [kinds.get(i, rest[-1] if rest else "Type %d" % i) for i in range(max(kinds) + 1)]
     if len(set(kinds)) != len(kinds): sys.exit("two sound types got the same name, look at kindname(): %s" % kinds)
     names = sorted(t.vars); q = lambda s: '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
-    h = ["// Made by K_JSFX to C v1.00 from %s. Don't edit: change the .jsfx and translate again." % os.path.basename(src), "#pragma once", '#include "nf_base.h"', "",
+    h = ["// Made by K_JSFX to C v1.01 from %s. Don't edit: change the .jsfx and translate again." % os.path.basename(src), "#pragma once", '#include "nf_base.h"', "",
          "struct NfSlider { int number; const char* id; double standard, lowest, highest, step; const char* choices; const char* label; };", "",
          "class NfEngine : public NfBase", "{", "public:", "    static const char* const name;", "    static const int sliderCount;", "    static const NfSlider sliders[];", "    static const int kindCount;", "    static const char* const kindNames[];", "",
          "    NfEngine();", "    void init();        // @init: at the start, and when the sample rate changes", "    void slider();      // @slider: after the host changed one",
@@ -248,7 +255,7 @@ def main():
     h += ["", "    struct Own", "    {"] + ["        double " + ", ".join("%s = 0" % n for n in t.statics[i:i + 8]) + ";" for i in range(0, len(t.statics), 8)]
     h += ["    };", "    Own own[%d]; Own* S = own;" % len(SECTIONS), ""]
     h += ["    %s;" % s for s, _ in t.bodies] + ["};", ""]
-    c = ["// Made by K_JSFX to C v1.00 from %s. Don't edit: change the .jsfx and translate again." % os.path.basename(src), '#include "nf_engine.h"', "",
+    c = ["// Made by K_JSFX to C v1.01 from %s. Don't edit: change the .jsfx and translate again." % os.path.basename(src), '#include "nf_engine.h"', "",
          '#if defined(__clang__)\n#pragma clang diagnostic ignored "-Wgnu-statement-expression"\n#pragma clang diagnostic ignored "-Wunused-value"\n#pragma clang diagnostic ignored "-Wparentheses-equality"\n#endif', "",
          "const char* const NfEngine::name = %s;" % q(ver), "const int NfEngine::sliderCount = %d;" % len(sliders), "const NfSlider NfEngine::sliders[] = {"]
     c += ["    { %d, %s, %r, %r, %r, %r, %s, %s }," % (n, q(v), d, lo, hi, st, q(nm), q(lb)) for n, v, d, lo, hi, st, nm, lb in sliders] + ["};", "const int NfEngine::kindCount = %d;" % len(kinds), "const char* const NfEngine::kindNames[] = { %s };" % ", ".join([q(k) for k in kinds] + ["nullptr"]), ""]

@@ -1,4 +1,4 @@
-// Made by K_JSFX to C v1.00 from nf41.jsfx. Don't edit: change the .jsfx and translate again.
+// Made by K_JSFX to C v1.01 from nf41.jsfx. Don't edit: change the .jsfx and translate again.
 #pragma once
 #include "nf_base.h"
 
