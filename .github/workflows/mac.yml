@@ -1,0 +1,38 @@
+# Builds K_Noisefinder for Mac (Intel and Apple silicon) and checks it. Nothing is published: the result is a download on this run's page.
+name: Mac build
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build VST3 and AU
+        run: |
+          cmake -B build -G Xcode
+          cmake --build build --config Release --target K_Noisefinder_VST3 K_Noisefinder_AU -- -quiet
+      - name: Both kinds of Mac inside
+        run: |
+          cd build/K_Noisefinder_artefacts/Release
+          for f in VST3/K_Noisefinder.vst3 AU/K_Noisefinder.component; do lipo -archs "$f/Contents/MacOS/K_Noisefinder"; codesign --force --deep -s - "$f"; done
+      - name: Apple's own check of the AU
+        run: |
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          cp -R build/K_Noisefinder_artefacts/Release/AU/K_Noisefinder.component ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar || true
+          auval -v aumu Knfd Kkkk
+      - name: Plugin checker on the VST3
+        run: |
+          curl -sSL -o pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip && unzip -q pv.zip
+          ./pluginval.app/Contents/MacOS/pluginval --strictness-level 8 --validate-in-process --validate build/K_Noisefinder_artefacts/Release/VST3/K_Noisefinder.vst3
+      - name: Pack
+        run: |
+          mkdir out && ditto build/K_Noisefinder_artefacts/Release/VST3 out/VST3 && ditto build/K_Noisefinder_artefacts/Release/AU out/AU
+          ditto -c -k out K_Noisefinder-mac.zip
+      - uses: actions/upload-artifact@v4
+        with: { name: K_Noisefinder-mac, path: K_Noisefinder-mac.zip }
