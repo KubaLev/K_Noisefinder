@@ -59,10 +59,10 @@ jobs:
           export NF_PARTS=$PWD/parts
           for K in vst3 au; do
             export NF_OUT=$PWD/out/$K; mkdir -p "$NF_OUT"; [ $K = au ] && export NF_ADD="AUi: K_Noisefinder"
-            app/REAPER.app/Contents/MacOS/REAPER -nosplash -newinst "$PWD/checks/reaper/in_reaper.lua" > "$NF_OUT/reaper.txt" 2>&1 & P=$!
+            touch "$NF_OUT/reaper.txt"; open -n --env NF_OUT="$NF_OUT" --env NF_PARTS="$NF_PARTS" --env NF_ADD="${NF_ADD:-VST3i: K_Noisefinder}" --stdout "$NF_OUT/reaper.txt" --stderr "$NF_OUT/reaper.txt" "$PWD/app/REAPER.app" --args -nosplash -newinst "$PWD/checks/reaper/in_reaper.lua"; sleep 3; P=$(pgrep -x REAPER | tail -1); echo "REAPER is process $P"
             (sleep 20; screencapture -x "$NF_OUT/screen 0 start.png") & bash checks/reaper/window_mac.sh || true
             for i in $(seq 400); do [ -f "$NF_OUT/end.txt" ] && break; kill -0 $P 2>/dev/null || break; sleep 1; done; screencapture -x "$NF_OUT/screen 5 end.png"; sleep 4; kill $P 2>/dev/null || true; tail -20 "$NF_OUT/reaper.txt"
-          done; ls ~/Library/Logs/DiagnosticReports 2>/dev/null || true
+          done; ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -iE "reaper|noise" || true
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: out-mac, path: out }
