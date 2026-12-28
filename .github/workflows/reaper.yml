@@ -5,6 +5,7 @@ on:
     inputs:
       run: { description: "The build run whose zips are tested", default: "52344299398" }
       parts: { description: "A run of this test whose parts are used again (empty: make them)", default: "" }
+      mac: { description: "Which Mac: macos-26 (Apple silicon) or macos-26-intel", default: "macos-26" }
       systems: { description: "linux, mac, windows", default: "linux mac windows" }
 permissions: { contents: read, actions: read }
 env: { REAPER: "https://www.reaper.fm/files/7.x/reaper786" }
@@ -39,7 +40,7 @@ jobs:
   mac:
     needs: parts
     if: always() && contains(inputs.systems, 'mac')
-    runs-on: macos-26
+    runs-on: "${{ inputs.mac }}"
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
