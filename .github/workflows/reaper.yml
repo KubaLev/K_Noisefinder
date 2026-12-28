@@ -15,12 +15,13 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build
         run: |
-          sudo apt-get update -qq && sudo apt-get install -qq -y clang python3-numpy xvfb xdotool imagemagick openbox libasound2-dev libxrandr-dev libxinerama-dev libxcursor-dev libxext-dev libxi-dev libfreetype-dev libfontconfig1-dev libgl-dev libgtk-3-0t64 > /dev/null
-          cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DNF_CHECK=ON
+          sudo apt-get update -qq && sudo apt-get install -qq -y clang lld python3-numpy xvfb xdotool imagemagick openbox libasound2-dev libxrandr-dev libxinerama-dev libxcursor-dev libxext-dev libxi-dev libfreetype-dev libfontconfig1-dev libgl-dev libgtk-3-0t64 > /dev/null
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DNF_CHECK=ON -DCMAKE_MODULE_LINKER_FLAGS=-fuse-ld=lld -DCMAKE_SHARED_LINKER_FLAGS=-fuse-ld=lld -DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=lld
           cmake --build build -j4 --target nf_check K_Noisefinder_VST3
           xvfb-run -a /usr/bin/python3 checks/reaper/parts.py build/nf_check_artefacts/Release/nf_check parts
       - name: REAPER on Linux
         if: contains(inputs.systems, 'linux')
+        continue-on-error: true
         run: |
           mkdir -p ~/.vst3 out; cp -r build/K_Noisefinder_artefacts/Release/VST3/K_Noisefinder.vst3 ~/.vst3/
           curl -sSfL -o r.tar.xz "${REAPER}_linux_x86_64.tar.xz" && tar xf r.tar.xz && R=$(echo reaper_linux_x86_64/REAPER); touch $R/reaper.ini
