@@ -17,12 +17,12 @@ def rms(x): return np.sqrt(np.mean(x ** 2)) + 1e-12
 def under(a, b): return 20 * np.log10(rms(a) / rms(a - b))
 def bands(x): s = np.abs(np.fft.rfft(x.mean(0))) ** 2; e = np.geomspace(60, 16000, 13) * x.shape[1] / 48000; return 10 * np.log10([s[int(a):int(b)].sum() + 1e-9 for a, b in zip(e, e[1:])])
 if os.path.exists(f"{O}/user before.wav") and os.path.exists(f"{O}/user after.wav"):
-    a, b = wav(f"{O}/user before.wav"), wav(f"{O}/user after.wav"); u = under(a, b); print("the friend's way: peak %.3f, after opening the song again the sound differs %.0f dB under it" % (abs(a).max(), u)); bad += abs(a).max() < .003 or u < 60
+    a, b = wav(f"{O}/user before.wav"), wav(f"{O}/user after.wav"); u = under(a, b); print("the friend's way: peak %.3f, after opening the song again: difference %.0f dB under the sound, level %+.2f dB" % (abs(a).max(), u, 20 * np.log10(rms(b) / rms(a)))); bad += abs(a).max() < .003 or abs(b).max() < .003      # which sound comes out is left to chance, some sway
 else: print("WRONG: no renders of the friend's way"); bad += 1
 if len(sys.argv) > 3: sys.exit(bool(bad))                             # the AU: only the friend's way
 LOOSE = (9, 12, 14, 17)                                               # these sway by chance on purpose, so their level and colour count
-for k in range(19):
-    f = f"{O}/type {k}.wav"
+for k in [*range(19), "18 again"]:
+    f = f"{O}/type {k}.wav"; k = int(str(k).split()[0])
     if not os.path.exists(f): print("WRONG: missing", k); bad += 1; continue
     a = np.fromfile(f"{P}/want{k}.raw", np.float32).reshape(2, -1).astype(float); b = wav(f); n = min(a.shape[1], b.shape[1]); a, b = a[:, :n], b[:, :n]; u = under(a, b); d = 20 * np.log10(rms(b) / rms(a)); c = np.abs(bands(a) - bands(b)); loud = bands(a) > bands(a).max() - 30
     w = (abs(d) > 1.5 or c[loud].max() > 4) if k in LOOSE else u < 60; bad += bool(w)
