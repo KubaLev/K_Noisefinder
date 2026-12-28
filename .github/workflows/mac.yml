@@ -4,6 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+concurrency: { group: mac-build, cancel-in-progress: true }
 permissions:
   contents: read
 jobs:
@@ -26,7 +27,13 @@ jobs:
       - name: Both kinds of Mac inside
         run: |
           cd build/K_Noisefinder_artefacts/Release
-          for f in VST3/K_Noisefinder.vst3 AU/K_Noisefinder.component; do lipo -archs "$f/Contents/MacOS/K_Noisefinder"; codesign --force --deep -s - "$f"; done
+          for f in VST3/K_Noisefinder.vst3 AU/K_Noisefinder.component; do
+            b="$f/Contents/MacOS/K_Noisefinder"
+            lipo -archs "$b"; lipo "$b" -verify_arch arm64 x86_64
+            vtool -show-build "$b" | grep minos
+            test "$(vtool -show-build "$b" | grep -c 'minos 11.0')" = 2
+            codesign --force --deep -s - "$f"
+          done
       - name: Apple's own check of the AU
         run: |
           mkdir -p ~/Library/Audio/Plug-Ins/Components
