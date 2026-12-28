@@ -1,0 +1,147 @@
+# Builds K_Noisefinder for Mac and Windows and checks it on both. Nothing is published: a run started by hand with "draft" on puts the two zips
+# in a draft release, which only the owner of this repository can see.
+name: Mac and Windows build
+on:
+  workflow_dispatch:
+    inputs:
+      draft: { description: "Put the zips in a draft release", type: boolean, default: false }
+  push:
+    branches: [main]
+concurrency: { group: "build-${{ github.event_name }}", cancel-in-progress: true }
+permissions:
+  contents: read
+jobs:
+  linux:                      # what the others are compared with
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the check program
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -qq -y clang ffmpeg python3-numpy xvfb libasound2-dev libxrandr-dev libxinerama-dev libxcursor-dev libxext-dev libxi-dev libfreetype-dev libfontconfig1-dev libgl-dev > /dev/null
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DNF_CHECK=ON
+          cmake --build build -j4 --target nf_check
+      - name: Play every sound type
+        run: |
+          xvfb-run -a /usr/bin/python3 checks/three_systems.py make build/nf_check_artefacts/Release/nf_check same
+          ffmpeg -loglevel error -i same/s3.wav -b:a 192k same/s3.mp3
+      - uses: actions/upload-artifact@v4
+        with: { name: same, path: same }
+  mac:
+    needs: linux
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { chip: apple, os: macos-26 }
+          - { chip: intel, os: macos-26-intel }
+    runs-on: "${{ matrix.os }}"
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: same, path: same }
+      - name: Build VST3 and AU
+        run: |
+          cmake -B build -G Xcode -DNF_CHECK=ON
+          cmake --build build --config Release --target K_Noisefinder_VST3 K_Noisefinder_AU nf_check -- -quiet
+      - name: Both kinds of Mac inside, and the zip
+        run: |
+          F="K_Noisefinder for Mac"; mkdir "$F"
+          for f in VST3/K_Noisefinder.vst3 AU/K_Noisefinder.component; do
+            p="build/K_Noisefinder_artefacts/Release/$f"; b="$p/Contents/MacOS/K_Noisefinder"
+            lipo -archs "$b"; lipo "$b" -verify_arch arm64 x86_64
+            test "$(vtool -show-build "$b" | grep -c 'minos 11.0')" = 2
+            codesign --force --deep -s - "$p"; codesign --verify --deep --strict "$p"
+            ditto "$p" "$F/$(basename "$f")"
+          done
+          cp "notes/READ ME FIRST Mac.txt" "$F/READ ME FIRST.txt"
+          ditto -c -k --keepParent "$F" "K_Noisefinder for Mac (test).zip"
+      - name: Install it the way the note says, from a zip marked as downloaded
+        run: |
+          mkdir -p ~/Downloads; ditto -x -k "K_Noisefinder for Mac (test).zip" ~/Downloads
+          xattr -r -w com.apple.quarantine "0083;00000000;Safari;" ~/Downloads/"K_Noisefinder for Mac"
+          grep -E '^(cd ~/Downloads|ditto K_|xattr -dr)' "$HOME/Downloads/K_Noisefinder for Mac/READ ME FIRST.txt" > steps.sh; test "$(wc -l < steps.sh)" -eq 3; zsh steps.sh
+          test -z "$(xattr -lr ~/Library/Audio/Plug-Ins/VST3/K_Noisefinder.vst3 ~/Library/Audio/Plug-Ins/Components/K_Noisefinder.component | grep quarantine)"
+          codesign --verify --deep --strict ~/Library/Audio/Plug-Ins/VST3/K_Noisefinder.vst3
+          killall -9 AudioComponentRegistrar || true
+      - name: Apple's own check of the installed AU
+        run: auval -v aumu Knfd Kkkk
+      - name: Plugin checker on the installed VST3 and AU
+        run: |
+          curl -sSL -o pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip && unzip -q pv.zip
+          for f in VST3/K_Noisefinder.vst3 Components/K_Noisefinder.component; do ./pluginval.app/Contents/MacOS/pluginval --strictness-level 10 --timeout-ms 240000 --validate-in-process --validate "$HOME/Library/Audio/Plug-Ins/$f"; done
+      - name: The same sound as on Linux
+        run: |
+          python3 -m venv v && v/bin/pip -q install numpy
+          v/bin/python checks/three_systems.py check build/nf_check_artefacts/Release/nf_check same
+      - name: Hard use, and real file types
+        run: |
+          cd same; C=../build/nf_check_artefacts/Release/nf_check; "$C" ../checks/hard_use.txt hard.raw | grep -E "idle|junk|load"
+          afconvert -f m4af -d aac s3.wav s3.m4a; for e in mp3 m4a; do printf 'rate 48000\nload s3.%s\nidle 4000\n' $e > t.txt; "$C" t.txt t.raw | grep -E "idle|load" | tee t.log; grep -q "sound 1" t.log; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "mac-${{ matrix.chip }}", path: "K_Noisefinder for Mac (test).zip" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "pictures-mac-${{ matrix.chip }}", path: "same/*.png", if-no-files-found: ignore }
+  windows:
+    needs: linux
+    runs-on: windows-2022
+    timeout-minutes: 90
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: same, path: same }
+      - name: Build VST3
+        run: |
+          cmake -B build -G "Visual Studio 17 2022" -A x64 -T ClangCL -DNF_CHECK=ON
+          cmake --build build --config Release --target K_Noisefinder_VST3 nf_check -- -m -v:minimal -nologo
+      - name: The zip
+        shell: pwsh
+        run: |
+          $f = "K_Noisefinder for Windows"; New-Item -ItemType Directory $f | Out-Null
+          Copy-Item -Recurse build/K_Noisefinder_artefacts/Release/VST3/K_Noisefinder.vst3 $f
+          (Get-Content "notes/READ ME FIRST Windows.txt") | Set-Content -Encoding ascii "$f/READ ME FIRST.txt"
+          Compress-Archive $f "K_Noisefinder for Windows (test).zip"
+          & "$env:ProgramFiles\Microsoft Visual Studio\2022\Enterprise\VC\Tools\Llvm\x64\bin\llvm-readobj.exe" --coff-imports "$f/K_Noisefinder.vst3/Contents/x86_64-win/K_Noisefinder.vst3" | Select-String "Name: .*dll"
+      - name: Install it the way the note says
+        shell: pwsh
+        run: |
+          Expand-Archive "K_Noisefinder for Windows (test).zip" "$env:USERPROFILE\Downloads"
+          New-Item -ItemType Directory -Force "C:\Program Files\Common Files\VST3" | Out-Null
+          Copy-Item -Recurse "$env:USERPROFILE\Downloads\K_Noisefinder for Windows\K_Noisefinder.vst3" "C:\Program Files\Common Files\VST3"
+          Get-ChildItem -Recurse "C:\Program Files\Common Files\VST3\K_Noisefinder.vst3" | Select-Object FullName, Length
+      - name: Plugin checker on the installed VST3
+        shell: pwsh
+        run: |
+          curl.exe -sSL -o pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip; Expand-Archive pv.zip pv
+          $p = Start-Process -Wait -PassThru -NoNewWindow pv/pluginval.exe -ArgumentList '--strictness-level 10 --timeout-ms 240000 --validate-in-process --validate "C:\Program Files\Common Files\VST3\K_Noisefinder.vst3"' -RedirectStandardOutput pv.log
+          Get-Content pv.log -Tail 25; if ($p.ExitCode -ne 0) { exit 1 }
+      - name: The same sound as on Linux
+        run: |
+          python -m pip -q install numpy
+          python checks/three_systems.py check build/nf_check_artefacts/Release/nf_check.exe same
+      - name: Hard use, and real file types
+        run: |
+          cd same; C=../build/nf_check_artefacts/Release/nf_check.exe; "$C" ../checks/hard_use.txt hard.raw | grep -E "idle|junk|load"
+          printf 'rate 48000\nload s3.mp3\nidle 4000\n' > t.txt; "$C" t.txt t.raw | grep -E "idle|load" | tee t.log; grep -q "sound 1" t.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: windows, path: "K_Noisefinder for Windows (test).zip" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: pictures-windows, path: "same/*.png", if-no-files-found: ignore }
+  draft:                      # only when asked for, only when everything passed
+    needs: [mac, windows]
+    if: github.event_name == 'workflow_dispatch' && inputs.draft
+    runs-on: ubuntu-24.04
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: all }
+      - run: |
+          gh release create "test-$GITHUB_RUN_NUMBER" --draft --prerelease --repo "$GITHUB_REPOSITORY" --title "Test copies, build $GITHUB_RUN_NUMBER" --notes "For testing. Not published." all/mac-apple/*.zip all/windows/*.zip
+          cd all; for d in pictures-*; do (cd "$d" && zip -q "../$d.zip" *.png); done; gh release upload "test-$GITHUB_RUN_NUMBER" pictures-*.zip --repo "$GITHUB_REPOSITORY"
+        env: { GH_TOKEN: "${{ github.token }}" }

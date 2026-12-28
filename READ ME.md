@@ -2,15 +2,15 @@
 
 The sound part is never typed by hand here: `tools/K_JSFX to C v1.00.py` turns the REAPER plugin's own code into `Engine/nf_engine.*`. Change the .jsfx, never those two files.
 
-**A newer NoiseFinder:** `bash "K_Make plugin v1.00.sh" "<K_NoiseFinder vX.jsfx>" "<folder with .wav recordings>"` (Linux). It translates, builds the VST3, compares it with the original in REAPER's own published compiler (WDL eel2), and runs pluginval. Every "wrong" must be 0 and the last line SUCCESS.
+**A newer NoiseFinder:** `bash "K_Make plugin v1.01.sh" "<K_NoiseFinder vX.jsfx>" "<folder with .wav recordings>"` (Linux). It translates, builds the VST3, compares it with the original in REAPER's own published compiler (WDL eel2), and runs pluginval. Every "wrong" must be 0 and the last line SUCCESS.
 
 **Nobody's own sounds go into a public build**: no presets, samples, recordings or learned likes. Everybody makes their own.
 
-**Mac (VST3 and AU, Intel and Apple silicon):** `.github/workflows/mac.yml`, run by GitHub. Not run yet.
+**Mac (VST3 and AU, Intel and Apple silicon) and Windows (VST3):** `.github/workflows/build.yml`, run by GitHub at every push. It builds, installs the zips by following the notes in `notes/`, runs Apple's auval and pluginval on the installed plugin, plays every sound type and compares it with Linux, and tries damaged songs and other sample rates. Start it by hand with "draft" on to get the zips in a draft release. Windows needs clang (`-T ClangCL`).
 
 - `Engine/nf_base.*`: memory, random numbers, fft and REAPER's small print. `Engine/fft.*`, `eel_fft.h`: from Cockos' WDL (free licence, keep the notice).
-- `Source/`: the plugin around it and a plain window. The black glass window, presets and Find noises come later.
-- `checks/`: the comparisons. `compare_plugin.py` drives the plugin's own code: loading, knobs, notes, the song's time, saving, reopening.
+- `Source/`: the plugin around it and a simple window. The black glass window, presets and Find noises come later.
+- `checks/`: the comparisons. `compare_pads.py`: pad envelopes, pad lengths, kits from before v1.41 and the mod wheel. `compare_plugin.py` drives the plugin's own code: loading, knobs, notes, the song's time, saving, reopening.
 
 REAPER's small print that mattered (each one was a real difference until it was copied):
 1. Order: `%` before `/` before `*`; `-` before `+`; `&&` and `||` count the same, left to right.

@@ -1,0 +1,44 @@
+K_NOISEFINDER, TEST COPY FOR WINDOWS
+
+It turns any recording (a voice note, a door, a bird) into something you can play:
+a bass, keys, a pad, a flute, a drum kit and more.
+
+INSTALL (about a minute)
+1. Close your music program.
+2. Right-click the zip you downloaded and choose Properties. If there is an "Unblock"
+   box at the bottom, tick it and press OK. (Windows marks downloads from makers it
+   doesn't know.)
+3. Right-click the zip again and choose Extract All.
+4. Copy the whole folder "K_Noisefinder.vst3" into:
+
+   C:\Program Files\Common Files\VST3
+
+   Press Continue when Windows asks for permission. If the VST3 folder isn't there,
+   make it.
+5. Open your music program, scan for new plugins, and look for K_Noisefinder under
+   instruments (maker: K_).
+
+It needs 64-bit Windows 10 or 11 and a music program that opens VST3 plugins, such as
+Ableton Live, FL Studio, Cubase, Studio One or REAPER. If Windows 11 still refuses it,
+"Smart App Control" is on. Please don't turn that off for this, just tell us.
+
+PLAY
+1. Drop a recording on the big box at the top, or click the box.
+   WAV and MP3 work. It uses the first 20 seconds.
+2. Pick a sound type in the menu under it. "Drum pads" plays on notes 36 to 51.
+3. Press "Mega surprise me" for a new sound from the same recording, "Back" for the
+   one before.
+4. The mod wheel goes from the real recording to the processed one.
+Your recording is saved inside the song.
+
+NOT IN IT YET
+The finished window, presets, finding noises on your computer, and recording with a mic.
+
+PLEASE TELL US
+- Does it open, make sound and come back right when you reopen a song?
+- Which music program and which Windows?
+- If something breaks: what you pressed just before.
+Save your song first, and don't use it in anything important yet.
+
+TAKE IT OUT AGAIN
+Delete K_Noisefinder.vst3 from C:\Program Files\Common Files\VST3.

@@ -34,8 +34,10 @@ public:
     // for the window (message thread)
     juce::String loadSound(const juce::File&);                      // empty when it went well, else what's wrong
     void press(double NfEngine::* wish, double value = 1.0);        // a button: the engine does it in its next block
-    struct Look { int kind = 0; bool sound = false, busy = false; int note = 0; juce::String name; };
+    struct Look { int kind = 0, note = 0, version = 0; bool sound = false, busy = false, pads = false; int pad[16] = {}; bool padReady[16] = {}; juce::String name; };
     Look look();
+    std::vector<float> shape(int points);                           // the recording's outline, 0 to 1
+    juce::File lastFolder;
     juce::MidiKeyboardState keys;
     juce::AudioFormatManager formats;
 
@@ -48,6 +50,8 @@ public:
 private:
     void timerCallback() override;
     void knobsToEngine(bool all);
+    void step(int n, float* l, float* r);                           // one block of the engine; the lock is held
+    std::atomic<juce::uint32> lastBlock { 0 };
     std::unique_ptr<NfEngine> nf;
     juce::CriticalSection lock;                                     // the engine belongs to one thread at a time
     struct Wish { double NfEngine::* what; double value; };

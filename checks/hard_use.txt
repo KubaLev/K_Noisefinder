@@ -1,0 +1,21 @@
+rate 48000
+window empty.png 0
+load s3.wav
+idle 5000
+window loaded.png 0
+press kind 9
+idle 6000
+window pads.png 0
+junk 150
+rate 96000
+midi 0 144 48 100
+run 50 64
+rate 44100
+run 50 2048
+press kind 13
+idle 6000
+window filter.png 2
+reopen
+midi 0 144 60 100
+run 200 512
+window reopened.png 0

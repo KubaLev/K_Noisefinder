@@ -1,4 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")      # Windows: nothing else to install
 # these two only count before project()
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "")
 set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "")
@@ -23,10 +24,21 @@ juce_add_plugin(K_Noisefinder
 target_sources(K_Noisefinder PRIVATE Source/Processor.cpp Source/Editor.cpp Engine/nf_base.cpp Engine/nf_engine.cpp Engine/fft.c)
 target_include_directories(K_Noisefinder PRIVATE Engine Source)
 # plain arithmetic, no joined-up multiply and add: the numbers stay those of the REAPER version on every machine
-set_source_files_properties(Engine/nf_base.cpp Engine/nf_engine.cpp Engine/fft.c PROPERTIES COMPILE_OPTIONS "-O2;-ffp-contract=off;-w")
+if(MSVC)          # needs clang (cmake -T ClangCL): the translated code uses a clang extension
+  if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    message(FATAL_ERROR "Use clang here: cmake -B build -T ClangCL")
+  endif()
+  set(NF_MATHS "/clang:-O2;/clang:-ffp-contract=off;-w")
+else()
+  set(NF_MATHS "-O2;-ffp-contract=off;-w")
+endif()
+set_source_files_properties(Engine/nf_base.cpp Engine/nf_engine.cpp Engine/fft.c PROPERTIES COMPILE_OPTIONS "${NF_MATHS}")
 set_source_files_properties(Engine/fft.c PROPERTIES COMPILE_DEFINITIONS WDL_FFT_REALSIZE=8)
 target_compile_definitions(K_Noisefinder PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_REPORT_APP_USAGE=0)
-target_link_libraries(K_Noisefinder PRIVATE juce::juce_audio_utils PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_lto_flags)
+target_link_libraries(K_Noisefinder PRIVATE juce::juce_audio_utils PUBLIC juce::juce_recommended_config_flags)
+if(NOT MSVC)
+  target_link_libraries(K_Noisefinder PUBLIC juce::juce_recommended_lto_flags)
+endif()
 
 # the plugin's own code without a host, for "checks/K_plugin against original.py"; not part of what anybody gets
 option(NF_CHECK "build the check program" OFF)

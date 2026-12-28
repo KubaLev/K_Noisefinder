@@ -16,6 +16,7 @@ def notes(r,n,kit):
         a=int(r.integers(0,n*.7)); k=int(r.integers(36,52) if kit else r.integers(30,90)); e+=[(a,144,k,int(r.integers(1,128))),(a+int(r.integers(200,n*.5)),128,k,0)]
     if r.random()<.4: e+=[(int(n*.3),224,int(r.integers(0,128)),int(r.integers(0,128))),(int(n*.6),224,0,64)]
     if r.random()<.3: e+=[(int(n*.2),176,64,127),(int(n*.8),176,64,0)]
+    if r.random()<.35: e+=[(int(n*z),176,1,int(r.integers(0,128))) for z in(.05,.3,.33,.7)]      # the mod wheel
     return e
 SKIP={"p_want","p_mic","p_ticket","p_rem"}
 def case(a):

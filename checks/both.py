@@ -5,11 +5,12 @@ src=open(os.environ["NF"],encoding="utf-8").read(); q=re.split(r"^(@\w+).*$",src
 SL=[(int(a),(b or"slider"+a).lower(),float(c),float(lo),float(hi),float(st or 0)) for a,b,c,lo,hi,st in re.findall(r"^slider(\d+):(?:([A-Za-z_]\w*)=)?([-\d.]+)<([-\d.]+),([-\d.]+)(?:,([-\d.]+))?",head,re.M)]
 KINDS=max(map(int,re.findall(r"k == (\d+) \?",re.search(r"^function kindname\(k\) \((.*)$",src,re.M).group(1))))+1; KIT=(7,8,11)
 code=[sec.get("@"+s,"") for s in("init","slider","block","sample","serialize")]
+MEM=int(re.search(r"maxmem=(\d+)",head).group(1))
 def arr(t,x): return (t*len(x))(*x)
 class I:
     def __init__(s,which,srate=48000,state=None,like=None):
         s.d=d=C.CDLL(H+"lib%s.so"%which); s.w=which; d.nf_new.restype=C.c_void_p; d.nf_var.restype=P; d.nf_rd.restype=D; d.nf_save.restype=C.c_long; d.nf_state.restype=C.POINTER(C.c_float); d.nf_oob.restype=C.c_long
-        s.o=C.c_void_p(d.nf_new(arr(C.c_char_p,[c.encode() for c in code]),arr(C.c_char_p,[x[1].encode() for x in SL]),arr(D,[x[2] for x in SL]),arr(C.c_int,[x[0] for x in SL]),len(SL),10800000)); assert s.o.value
+        s.o=C.c_void_p(d.nf_new(arr(C.c_char_p,[c.encode() for c in code]),arr(C.c_char_p,[x[1].encode() for x in SL]),arr(D,[x[2] for x in SL]),arr(C.c_int,[x[0] for x in SL]),len(SL),MEM)); assert s.o.value
         s.v={}; d.nf_seed(s.o,C.c_uint(0x4141f00d)); (which=="new" and like) and d.nf_like(s.o,like.o); s.beat=0; s.play=0; s.bpm=120; s.put(srate=srate,samplesblock=512,tempo=120,ts_num=4,ts_denom=4); d.nf_run(s.o,0); d.nf_run(s.o,1)
         if state is not None: s.load(state)
     def p(s,n):

@@ -1,6 +1,6 @@
 #!/bin/bash
-# K_Make plugin v1.00 - a newer NoiseFinder goes in, a checked plugin comes out (Linux; the Mac build is .github/workflows/mac.yml, with the same source).
-#   bash "K_Make plugin v1.00.sh" <K_NoiseFinder vX.jsfx> [folder with recordings (.wav)]
+# K_Make plugin v1.01 - a newer NoiseFinder goes in, a checked plugin comes out (Linux; the Mac and Windows build is .github/workflows/build.yml, with the same source).
+#   bash "K_Make plugin v1.01.sh" <K_NoiseFinder vX.jsfx> [folder with recordings (.wav)]
 # Needs clang, g++, nasm, cmake, python3 with numpy, and for the window libs: libxrandr-dev libxinerama-dev libxcursor-dev libxext-dev libxi-dev libasound2-dev libgl-dev
 set -e
 here="$(cd "$(dirname "$0")" && pwd)"; export NF="$(realpath "$1")"; export NF_WAVS="${2:-}"; export NF_BUILD="${NF_BUILD:-$here/build}"; J="${JOBS:-4}"; mkdir -p "$NF_BUILD"; cd "$NF_BUILD"
@@ -14,6 +14,6 @@ for f in nf_base nf_engine; do clang++ -std=c++17 -O2 -fPIC -w -ffp-contract=off
 clang $F -c "$here/Engine/fft.c" -o fft_new.o; clang++ -std=c++17 -O2 -fPIC -w -I"$here/Engine" -shared -Wl,-Bsymbolic -o libnew.so "$here/checks/engine.cpp" nf_base.o nf_engine.o fft_new.o
 echo "3. the plugin"; cmake -S "$here" -B plugin -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DJUCE_PATH="$NF_BUILD/JUCE" -DNF_CHECK=ON > cmake.log; cmake --build plugin -j$J > build.log 2>&1 || { tail -20 build.log; exit 1; }
 echo "4. compare: every sound type, buttons, random settings, the plugin itself"; export JOBS=$J; cd "$here/checks"
-python3 compare_sounds.py 0 0 ${N1:-38} | grep -v "^same"; python3 compare_buttons.py 0 ${N2:-40}; python3 compare_sounds.py 1 0 ${N3:-60}; python3 compare_plugin.py 0 ${N4:-12}
+python3 compare_sounds.py 0 0 ${N1:-38} | grep -v "^same"; python3 compare_buttons.py 0 ${N2:-40}; python3 compare_sounds.py 1 0 ${N3:-60}; python3 compare_pads.py 0 ${N5:-18}; python3 compare_plugin.py 0 ${N4:-12}
 echo "5. plugin checker"; cd "$NF_BUILD"; [ -x pluginval ] || { curl -sSL -o pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Linux.zip; python3 -m zipfile -e pv.zip . ; chmod +x pluginval; }
 xvfb-run -a ./pluginval --validate-in-process --strictness-level 10 --timeout-ms 120000 plugin/K_Noisefinder_artefacts/Release/VST3/K_Noisefinder.vst3 > pluginval.log 2>&1 || true; tail -1 pluginval.log

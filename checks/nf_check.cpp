@@ -1,6 +1,6 @@
 // Drives the plugin's own code from a list of orders, one a line, and writes the sound as raw floats, left then right for each block:
 //   rate n | load file | press kind n | press sur | knob id value | midi offset status d1 d2 | time playing bpm beat | run blocks size | reopen
-#include "Processor.h"
+#include "Editor.h"
 #include <iostream>
 #include <fstream>
 #include <sstream>
@@ -18,7 +18,7 @@ int main(int argc, char** argv)
     {
         std::istringstream s(line); std::string w; s >> w;
         if (w == "rate") { s >> rate; p->setPlayHead(&head); p->prepareToPlay(rate, 512); }
-        else if (w == "load") { std::string f; std::getline(s, f); auto e = p->loadSound(juce::File(f.substr(1))); if (e.isNotEmpty()) std::cout << "load: " << e << "\n"; }
+        else if (w == "load") { std::string f; std::getline(s, f); auto e = p->loadSound(juce::File::getCurrentWorkingDirectory().getChildFile(juce::String(f.substr(1)))); if (e.isNotEmpty()) std::cout << "load: " << e << "\n"; }
         else if (w == "press")
         {
             std::string k; int n = 1; s >> k >> n;
@@ -36,6 +36,26 @@ int main(int argc, char** argv)
                 for (int c = 0; c < 2; ++c) out.write((const char*) b.getReadPointer(c), size * 4);
                 if (head.on) head.beat += size * head.bpm / 60 / rate;
             }
+        }
+        else if (w == "idle") { int ms = 0; s >> ms; juce::MessageManager::getInstance()->runDispatchLoopUntil(ms); const auto k = p->look(); std::cout << "idle: sound " << k.sound << " busy " << k.busy << " kind " << NfEngine::kindNames[k.kind] << "\n"; }      // no audio from the host at all
+        else if (w == "window")      // window <picture.png> <page> [width height]
+        {
+            std::string f; int page = 0, wide = 0, high = 0; s >> f >> page >> wide >> high; std::unique_ptr<NfEditor> e(dynamic_cast<NfEditor*>(p->createEditor()));
+            if (wide > 0) e->setSize(wide, high);
+            e->showPage(page); juce::MessageManager::getInstance()->runDispatchLoopUntil(300);
+            auto pic = e->createComponentSnapshot(e->getLocalBounds(), true, 1.0f); juce::File out_(juce::File::getCurrentWorkingDirectory().getChildFile(juce::String(f))); out_.deleteFile(); juce::FileOutputStream o(out_); juce::PNGImageFormat().writeImageToStream(pic, o);
+        }
+        else if (w == "junk")        // a damaged song: every piece of a real one, cut short or scribbled on
+        {
+            juce::MemoryBlock m; p->getStateInformation(m); juce::Random r(7); int tries = 0; s >> tries;
+            for (int i = 0; i < tries; ++i)
+            {
+                juce::MemoryBlock j(m); if (i % 3 == 0) j.setSize((size_t) r.nextInt((int) m.getSize()));
+                for (int c = r.nextInt(60); --c >= 0 && j.getSize() > 0;) j[(size_t) r.nextInt(i % 2 ? juce::jmin(3000, (int) j.getSize()) : (int) j.getSize())] = (char) r.nextInt(256);
+                p->setStateInformation(j.getData(), (int) j.getSize()); juce::AudioBuffer<float> b(2, 512); midi.addEvent(juce::MidiMessage::noteOn(1, 36 + i % 40, 0.8f), 0);
+                for (int c = 0; c < 20; ++c) { p->processBlock(b, midi); midi.clear(); }
+            }
+            p->setStateInformation(m.getData(), (int) m.getSize()); std::cout << "junk " << tries << " survived\n";
         }
         else if (w == "turned") juce::MessageManager::getInstance()->runDispatchLoopUntil(120);      // the timer shows what the engine turned
         else if (w == "show") { std::string f; s >> f; std::ofstream o(f, std::ios::binary); o.write((const char*) p->engine().M, 8L * p->engine().memN); std::string v; while (s >> v) if (auto* q = p->engine().find(v.c_str())) std::cout << "show " << v << " " << juce::String(*q, 12) << "\n"; }
