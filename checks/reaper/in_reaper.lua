@@ -1,0 +1,60 @@
+-- K_Noisefinder in real REAPER, run by GitHub's machines (never on anybody's own): opens the installed VST3, waits for a person's way of loading a sound
+-- (window_* does the clicking), plays, saves the song, opens it again, renders. Folders come from NF_OUT and NF_PARTS.
+local r = reaper
+local OUT, PARTS = os.getenv("NF_OUT"), os.getenv("NF_PARTS")
+local LOG = io.open(OUT .. "/log.txt", "w")
+local function log(...) local t = {} for i, x in ipairs { ... } do t[i] = tostring(x) end LOG:write(table.concat(t, " "), "\n") LOG:flush() end
+local function rd(p) local f = io.open(p, "rb") if not f then return end local d = f:read("a") f:close() return d end
+local function wr(p, d) local f = io.open(p, "wb") f:write(d) f:close() end
+local B = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+local E, D = {}, {} for i = 1, 64 do E[i - 1] = B:sub(i, i) D[B:byte(i)] = i - 1 end
+local function enc(s) local t = {} for i = 1, #s, 3 do local a, b, c = s:byte(i, i + 2) local v = a * 65536 + (b or 0) * 256 + (c or 0)
+  t[#t + 1] = E[v >> 18] .. E[v >> 12 & 63] .. (b and E[v >> 6 & 63] or "=") .. (c and E[v & 63] or "=") end return table.concat(t) end
+local function dec(s) s = s:gsub("[^%w+/]", "") local t = {} for i = 1, #s, 4 do local a, b, c, d = s:byte(i, i + 3) local v = (D[a] << 18) + ((D[b] or 0) << 12) + ((D[c] or 0) << 6) + (D[d] or 0)
+  t[#t + 1] = string.char(v >> 16, v >> 8 & 255, v & 255):sub(1, d and 3 or c and 2 or 1) end return table.concat(t) end
+local function wait(s) local t = r.time_precise() + s while r.time_precise() < t do coroutine.yield() end end
+local tr, fx, item
+local function length(s, at) local ns = string.unpack("<i4", s, at + 8) local n = string.unpack("<i4", s, at + 12 + ns * 12) return 16 + ns * 12 + n * 4, n end   -- our own part of a saved song
+local function chunk() local ok, c = r.TrackFX_GetNamedConfigParm(tr, fx, "vst_chunk") return ok and dec(c) or "" end
+local function state(s) local c = chunk() local at = c:find("1FNK", 1, true) if not at then log("NO STATE FOUND in", #c, "bytes") return false end
+  local old = length(c, at) local size = string.unpack("<i4", c, 1)
+  local new = c:sub(1, at - 1) .. s .. c:sub(at + old)
+  new = string.pack("<i4", size + #s - old) .. new:sub(5)
+  return r.TrackFX_SetNamedConfigParm(tr, fx, "vst_chunk", enc(new)) end
+local function floats() if (os.getenv("NF_ADD") or ""):find("AU") == 1 then local _, c = r.GetTrackStateChunk(tr, "", false) return #c // 6 end local c = chunk() local at = c:find("1FNK", 1, true) if not at then return 0 end return select(2, length(c, at)) end
+local function render(name, len)
+  local function I(k, v) r.GetSetProjectInfo(0, k, v, true) end local function T(k, v) r.GetSetProjectInfo_String(0, k, v, true) end
+  I("RENDER_SETTINGS", 0) I("RENDER_BOUNDSFLAG", 0) I("RENDER_STARTPOS", 0) I("RENDER_ENDPOS", len or 10) I("RENDER_SRATE", 48000) I("RENDER_CHANNELS", 2) I("RENDER_TAILFLAG", 0) I("RENDER_ADDTOPROJ", 0) I("RENDER_DITHER", 0) I("RENDER_NORMALIZE", 0)
+  T("RENDER_FILE", OUT) T("RENDER_PATTERN", name) T("RENDER_FORMAT", "ZXZhdyAAAA==")
+  local a = r.time_precise() r.Main_OnCommand(42230, 0) log("rendered", name, string.format("%.2f s", r.time_precise() - a))
+end
+local function notes(L, len) if item then r.DeleteTrackMediaItem(tr, item) end item = r.CreateNewMIDIItemInProj(tr, 0, len or 10, false) local t = r.GetActiveTake(item)
+  for _, x in ipairs(L) do r.MIDI_InsertNote(t, false, false, r.MIDI_GetPPQPosFromProjTime(t, x[1]), r.MIDI_GetPPQPosFromProjTime(t, x[1] + .5), 0, x[2], 100, true) end r.MIDI_Sort(t) end
+local function knob(w, v) for i = 0, r.TrackFX_GetNumParams(tr, fx) - 1 do local _, n = r.TrackFX_GetParamName(tr, fx, i, "") if n:find(w, 1, true) then r.TrackFX_SetParamNormalized(tr, fx, i, v) return true end end log("NO KNOB", w) end
+local function main()
+  log("REAPER", r.GetAppVersion()) r.GetSetProjectInfo(0, "PROJECT_SRATE", 48000, true) r.GetSetProjectInfo(0, "PROJECT_SRATE_USE", 1, true)
+  r.InsertTrackAtIndex(0, false) tr = r.GetTrack(0, 0)
+  local ADD = os.getenv("NF_ADD") or "VST3i: K_Noisefinder" local AU = ADD:find("AU") == 1
+  local a = r.time_precise() fx = r.TrackFX_AddByName(tr, ADD, false, -1)
+  if fx < 0 then log("NOT FOUND by REAPER") return end
+  local _, nm = r.TrackFX_GetFXName(tr, fx, "") log("opened", nm, string.format("in %.2f s,", r.time_precise() - a), r.TrackFX_GetNumParams(tr, fx), "knobs, audio running:", r.Audio_IsRunning())
+  r.TrackFX_Show(tr, fx, 3) wait(3) local empty = floats() log("saved numbers when empty", empty) wr(OUT .. "/ready.txt", "window open")
+  a = r.time_precise() while floats() < empty + 1000 and r.time_precise() - a < 90 do wait(.5) end
+  local by = floats() > empty + 1000 log(by and "LOADED through the window" or "NOT LOADED through the window", string.format("after %.0f s,", r.time_precise() - a), floats(), "numbers") wait(8) wr(OUT .. "/loaded.txt", "x") wait(3)
+  if by then
+    notes { { .5, 60 }, { 1.5, 64 }, { 2.5, 48 }, { 3.5, 67 } } knob("Variation", 0) knob("Vibrato (", 0) knob("Quantise strength", 0) wait(2) render("user before", 6)
+    local song = OUT .. "/song.rpp" r.Main_SaveProjectEx(0, song, 0) log("song saved", #(rd(song) or ""), "bytes") item = nil
+    r.Main_openProject("noprompt:" .. song) wait(3) tr = r.GetTrack(0, 0) fx = 0 item = r.GetTrackMediaItem(tr, 0) log("song opened again,", floats(), "numbers") wait(4) render("user after", 6)
+    r.TrackFX_CopyToTrack(tr, 0, tr, 1, false) wait(3) log("copied inside the track,", r.TrackFX_GetCount(tr), "plugins") r.TrackFX_Delete(tr, 1) wait(1)
+    r.TrackFX_Show(tr, 0, 3) wait(1) r.TrackFX_Show(tr, 0, 2) wait(1) log("window opened and shut")
+  end
+  for k = AU and 19 or 0, 18 do local s, n = rd(PARTS .. "/k" .. k .. ".state"), {} if not s then log("no part", k) break end
+    for l in io.lines(PARTS .. "/n" .. k .. ".txt") do local at, p = l:match("(%d+) (%d+)") n[#n + 1] = { at / 48000, tonumber(p) } end
+    if not state(s) then log("STATE REFUSED", k) end notes(n) wait(4) render("type " .. k) end
+  for i = 1, 12 do r.TrackFX_Delete(tr, 0) wait(.2) r.TrackFX_AddByName(tr, ADD, false, -1) r.TrackFX_Show(tr, 0, 3) wait(.2) end log("put in and taken out 12 times")
+  r.Main_OnCommand(40859, 0) wait(1)
+end
+local co = coroutine.create(main)
+local function loop() local ok, e = coroutine.resume(co) if not ok then log("SCRIPT FAULT", e) end
+  if coroutine.status(co) == "dead" then log("END") wr(OUT .. "/end.txt", "x") LOG:close() r.Main_SaveProjectEx(0, OUT .. "/last.rpp", 0) r.Main_OnCommand(40004, 0) return end r.defer(loop) end
+loop()

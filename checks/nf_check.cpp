@@ -57,6 +57,8 @@ int main(int argc, char** argv)
             }
             p->setStateInformation(m.getData(), (int) m.getSize()); std::cout << "junk " << tries << " survived\n";
         }
+        else if (w == "save") { std::string f; s >> f; juce::MemoryBlock m; p->getStateInformation(m); auto o = juce::File::getCurrentWorkingDirectory().getChildFile(juce::String(f)); o.replaceWithData(m.getData(), m.getSize()); }
+        else if (w == "open") { std::string f; s >> f; juce::MemoryBlock m; juce::File::getCurrentWorkingDirectory().getChildFile(juce::String(f)).loadFileAsData(m); p->setStateInformation(m.getData(), (int) m.getSize()); }
         else if (w == "turned") juce::MessageManager::getInstance()->runDispatchLoopUntil(120);      // the timer shows what the engine turned
         else if (w == "show") { std::string f; s >> f; std::ofstream o(f, std::ios::binary); o.write((const char*) p->engine().M, 8L * p->engine().memN); std::string v; while (s >> v) if (auto* q = p->engine().find(v.c_str())) std::cout << "show " << v << " " << juce::String(*q, 12) << "\n"; }
         else if (w == "reopen") { juce::MemoryBlock m; p->getStateInformation(m); p = std::make_unique<NfProcessor>(); p->setPlayHead(&head); p->prepareToPlay(rate, 512); p->setStateInformation(m.getData(), (int) m.getSize()); std::cout << "state " << m.getSize() << "\n"; }
