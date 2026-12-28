@@ -2,7 +2,7 @@
 
 The sound part is never typed by hand here: `tools/K_JSFX to C v1.02.py` turns the REAPER plugin's own code into `Engine/nf_engine.*`. Change the .jsfx, never those two files.
 
-**A newer NoiseFinder:** `bash "K_Make plugin v1.01.sh" "<K_NoiseFinder vX.jsfx>" "<folder with .wav recordings>"` (Linux). It translates, builds the VST3, compares it with the original in REAPER's own published compiler (WDL eel2), and runs pluginval. Every "wrong" must be 0 and the last line SUCCESS.
+**A newer NoiseFinder:** `bash "K_Make plugin v1.02.sh" "<K_NoiseFinder vX.jsfx>" "<folder with .wav recordings>"` (Linux). It translates, builds the VST3, compares it with the original in REAPER's own published compiler (WDL eel2), and runs pluginval. Every "wrong" must be 0 and the last line SUCCESS.
 
 **Nobody's own sounds go into a public build**: no presets, samples, recordings or learned likes. Everybody makes their own.
 

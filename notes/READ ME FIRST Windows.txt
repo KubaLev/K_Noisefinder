@@ -1,4 +1,4 @@
-K_NOISEFINDER, TEST COPY 2 FOR WINDOWS
+K_NOISEFINDER FOR WINDOWS
 
 It turns any recording (a voice note, a door, a bird) into something you can play:
 a bass, keys, a pad, a flute, a drum kit and more.
@@ -23,22 +23,12 @@ Ableton Live, FL Studio, Cubase, Studio One or REAPER. If Windows 11 still refus
 "Smart App Control" is on. Please don't turn that off for this, just tell us.
 
 PLAY
-1. Drop a recording on the big box at the top, or click the box.
-   WAV and MP3 work. It uses the first 20 seconds.
+1. Drop a recording on the big box at the top, or press "Open a file".
 2. Pick a sound type in the menu under it. "Drum pads" plays on notes 36 to 51.
 3. Press "Mega surprise me" for a new sound from the same recording, "Back" for the
    one before.
 4. The mod wheel goes from the real recording to the processed one.
 Your recording is saved inside the song.
-
-NOT IN IT YET
-The finished window, presets, finding noises on your computer, and recording with a mic.
-
-PLEASE TELL US
-- Does it open, make sound and come back right when you reopen a song?
-- Which music program and which Windows?
-- If something breaks: what you pressed just before.
-Save your song first, and don't use it in anything important yet.
 
 TAKE IT OUT AGAIN
 Delete K_Noisefinder.vst3 from C:\Program Files\Common Files\VST3.

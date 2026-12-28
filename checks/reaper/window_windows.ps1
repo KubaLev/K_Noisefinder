@@ -19,7 +19,7 @@ if (-not (Test-Path "$env:NF_OUT\ready.txt")) { Shot "screen 1 stuck"; [W]::All(
 Shot "screen 1 open"; $all = [W]::All(); $all
 $w = ($all -split "`r?`n" | Where-Object { $_ -match "K_Noisefinder" } | Select-Object -First 1) -split "\|"
 if ($w.Count -ge 6) {
-  [W]::SetForegroundWindow([IntPtr][long]$w[0]) | Out-Null; Start-Sleep 1; $x = ([int]$w[2] + [int]$w[4]) / 2; $y = [int]$w[3] + 160; "click $x $y"
+  [W]::SetForegroundWindow([IntPtr][long]$w[0]) | Out-Null; Start-Sleep 1; $k = ([int]$w[4] - [int]$w[2]) / 960; $x = [int]([int]$w[2] + 626 * $k); $y = [int]([int]$w[5] - 608 * $k); "click $x $y"
   [W]::SetCursorPos($x, $y) | Out-Null; Start-Sleep -Milliseconds 300; [W]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 80; [W]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero); Start-Sleep 4; Shot "screen 2 file box"
   [System.Windows.Forms.SendKeys]::SendWait("$env:NF_PARTS\s3.wav"); Start-Sleep 1; [System.Windows.Forms.SendKeys]::SendWait("{ENTER}")
 }

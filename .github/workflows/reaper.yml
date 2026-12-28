@@ -50,8 +50,7 @@ jobs:
         with: { name: mac-apple, path: zip, run-id: "${{ inputs.run }}", github-token: "${{ github.token }}" }
       - name: Install by the note
         run: |
-          shasum -a 256 zip/*.zip; mkdir -p ~/Downloads; ditto -x -k zip/*.zip ~/Downloads; xattr -r -w com.apple.quarantine "0083;00000000;Safari;" ~/Downloads/"K_Noisefinder for Mac"
-          grep -E '^(cd ~/Downloads|ditto K_|xattr -dr)' "$HOME/Downloads/K_Noisefinder for Mac/READ ME FIRST.txt" > steps.sh; zsh steps.sh
+          shasum -a 256 zip/*.zip; mkdir -p ~/Downloads; ditto -x -k zip/*.zip ~/Downloads; sudo installer -pkg "$HOME/Downloads/K_Noisefinder for Mac/Install K_Noisefinder.pkg" -target /
           curl -sSfL -o r.dmg "${REAPER}_universal.dmg"; mkdir vol; yes | hdiutil attach r.dmg -nobrowse -mountpoint "$PWD/vol" > /dev/null; ls vol; mkdir app; cp -R vol/REAPER.app app/; [ "$(uname -m)" = arm64 ] || { rm -rf app/REAPER.app/Contents/Plugins/*ReWire*; codesign --force --deep -s - app/REAPER.app; }      # on Intel REAPER asks for a password to install ReWire, and nobody is there
           HOMEBREW_NO_AUTO_UPDATE=1 brew install -q cliclick > /dev/null 2>&1 || echo "no cliclick"
       - name: REAPER, VST3 then AU

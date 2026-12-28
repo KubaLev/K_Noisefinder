@@ -4,21 +4,28 @@ An instrument that turns any recording (a voice note, a door, a bird) into somet
 you can play: a bass, keys, a pad, a flute, a drum kit and more.
 
 INSTALL
-1. Close your music program.
-2. Double-click "Install K_Noisefinder".
-3. The first time, macOS stops it, because K_Noisefinder isn't registered with Apple.
-   Click Done. Open System Settings > Privacy & Security, scroll down to
-   "Install K_Noisefinder" and click Open Anyway.
-4. Follow the installer, then open your music program. K_Noisefinder is under
-   instruments (maker: K_).
+1. Close your music program and double-click "Install K_Noisefinder".
+2. macOS stops it once, because it isn't registered with Apple. Click Done, open
+   System Settings > Privacy & Security, scroll down and click Open Anyway.
+   (macOS 14 or older: right-click the installer and choose Open.)
+3. Follow the installer, then look for K_Noisefinder under instruments (maker: K_).
 
-Works on Intel and Apple silicon Macs with macOS 11 or newer, as a VST3 and an Audio
-Unit. On macOS 14 or older, step 3 is: right-click the installer and choose Open.
+VST3 and Audio Unit, for Intel and Apple silicon Macs with macOS 11 or newer.
 
 START
-Drop a recording on the big box at the top, pick a sound type under it, and play.
-"Mega surprise me" makes a new sound from the same recording.
+Drop a recording on the big box at the top, press "Open a file", or let "Find noises"
+look for one. Choose what it becomes under Instruments or Drum pads, and play.
+"Mega surprise me" makes another sound from the same recording.
+
+Your recording is saved inside your song. Presets are kept in
+Library/Application Support/K_Noisefinder in your home folder. Nothing is sent anywhere.
 
 REMOVE
-Delete K_Noisefinder from Library/Audio/Plug-Ins/VST3 and Library/Audio/Plug-Ins/Components
-(in Finder: Go > Go to Folder, then /Library/Audio/Plug-Ins).
+In Finder choose Go > Go to Folder, type /Library/Audio/Plug-Ins, and delete
+K_Noisefinder from the VST3 and Components folders.
+
+THANKS
+The twelve bird sounds are free recordings (CC0) from freesound.org by tinga,
+JohnsonBrandEditing, urupin, isbeorn, ReadeOnly, lomboy, 48deakins, Garuda1982,
+ikbenraar, straget and visionari1. Window design with advice from unslop by
+Damir Sokolovsky (CC BY 4.0). Made with JUCE and WDL (Cockos).

@@ -1,11 +1,17 @@
 rate 48000
-window empty.png 0
+window
+picture empty.png
+close
 load s3.wav
 idle 5000
-window loaded.png 0
+window
+picture loaded.png
+close
 press kind 9
 idle 6000
-window pads.png 0
+window
+picture pads.png
+close
 junk 150
 rate 96000
 midi 0 144 48 100
@@ -14,8 +20,12 @@ rate 44100
 run 50 2048
 press kind 13
 idle 6000
-window filter.png 2
+window
+picture filter.png
+close
 reopen
 midi 0 144 60 100
 run 200 512
-window reopened.png 0
+window
+picture reopened.png
+close

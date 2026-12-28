@@ -49,6 +49,7 @@ public:
     juce::OwnedArray<Knob> knobs;
    #if NF_TEST
     NfEngine& engine() { return *nf; }
+    int frames = 0; double frameSum = 0, frameMost = 0;               // how long the engine is held up by its window, in ms
    #endif
 
 private:

@@ -1,4 +1,4 @@
-# Makes the Mac installer from the finished plugins of an earlier build and tries it the way somebody who downloaded it would. By hand only.
+# Tries the finished Mac zip of an earlier build the way somebody who downloaded it would. By hand only.
 name: Mac installer
 on:
   workflow_dispatch:
@@ -14,9 +14,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { name: mac-apple, path: in, run-id: "${{ inputs.run }}", github-token: "${{ github.token }}" }
-      - name: Make it
+      - name: The finished zip
         run: |
-          ditto -x -k in/*.zip in/x; bash "tools/K_Make Mac installer v1.00.sh" "$(dirname "$(find in/x -name K_Noisefinder.vst3 -maxdepth 3)")" "notes/READ ME Mac.txt" "$PWD/K_Noisefinder for Mac.zip"
+          cp in/*.zip "K_Noisefinder for Mac.zip"; shasum -a 256 "K_Noisefinder for Mac.zip"; HOMEBREW_NO_AUTO_UPDATE=1 brew install -q cliclick > /dev/null 2>&1 || echo "no cliclick"
       - name: Open it as a download
         run: |
           mkdir -p ~/Downloads out; ditto -x -k "K_Noisefinder for Mac.zip" ~/Downloads; P="$HOME/Downloads/K_Noisefinder for Mac/Install K_Noisefinder.pkg"
@@ -26,7 +26,7 @@ jobs:
           ui() { osascript -e "$1" 2>&1 | cut -c1-600; }
           (open "$P" &) ; sleep 12; shot "1 double click"
           for p in CoreServicesUIAgent Installer; do ui "tell application \"System Events\" to tell process \"$p\" to get {name, value of static texts, name of buttons} of every window"; done
-          ui 'tell application "System Events" to tell process "CoreServicesUIAgent" to click button "Done" of window 1'; sleep 2
+          W=$(osascript -e 'tell application "Finder" to get item 3 of (get bounds of window of desktop)'); echo "screen $W wide"; cliclick "c:$((W / 2)),$((W * 243 / 1000))"; sleep 3; shot "1b after Done"
           open "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Security"; sleep 12; shot "2 settings"
           ui 'tell application "System Events" to tell process "System Settings"
             set frontmost to true
@@ -44,6 +44,7 @@ jobs:
             return o
           end tell'
           sleep 5; shot "3 open anyway"
+          cliclick kp:return; sleep 4; shot "4 return"
           ui 'tell application "System Events" to get name of every process whose visible is true'
           for p in CoreServicesUIAgent SecurityAgent Installer "System Settings"; do ui "tell application \"System Events\" to tell process \"$p\" to get {name, name of buttons} of every window"; done
       - name: Install it, and is everything in its place
@@ -56,5 +57,3 @@ jobs:
       - name: Pictures
         if: always()
         run: for f in out/*.png; do sips -Z 1000 -s format jpeg -s formatOptions 55 "$f" --out /tmp/p.jpg > /dev/null; echo "PICTURE $(basename "$f" | tr ' ' _) $(base64 -i /tmp/p.jpg | tr -d '\n')"; done
-      - uses: actions/upload-artifact@v4
-        with: { name: installer, path: "K_Noisefinder for Mac.zip" }

@@ -132,7 +132,7 @@ double NfBase::f_file_open(double name)
         if (! files[f].open)
         {
             auto& o = files[f]; o = File(); const auto n = text(name); const bool numbers = n.size() > 4 && n.compare(n.size() - 4, 4, ".txt") == 0;
-            o.sound = ! numbers; o.open = numbers ? host->openText(n, o.numbers) : host->openSound(n, o.samples, o.channels, o.rate);
+            void* k = here(); o.sound = ! numbers; o.open = numbers ? host->openText(n, o.numbers) : host->openSound(n, o.samples, o.channels, o.rate); back(k);
             return o.open ? (double) f : -1.0;
         }
     return -1;

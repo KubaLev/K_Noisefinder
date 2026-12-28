@@ -26,16 +26,31 @@ for i in $(seq 500); do [ -f "$NF_OUT/ready.txt" ] && break; sleep 1
   [ $i = 25 ] && screencapture -x "$NF_OUT/screen 0 waiting.png"; done
 [ -f "$NF_OUT/ready.txt" ] || { screencapture -x "$NF_OUT/screen 1 stuck.png"; sample REAPER 2 2>/dev/null | sed -n "20,110p" | sed -E "s|^[ +!:]*||" | cut -c1-140; touch "$NF_OUT/end.txt"; exit 0; }
 sleep 9; screencapture -x "$NF_OUT/screen 1 open.png"
-osascript -e 'tell application "System Events" to tell process "REAPER" to click button "Still Evaluating" of (first window whose name starts with "About")' 2>&1; sleep 1      # the trial's own reminder
+command -v cliclick > /dev/null || brew install -q cliclick > /dev/null 2>&1
+allow() { osascript -e 'tell application "System Events" to tell process "UserNotificationCenter" to click (first button of window 1 whose name is "Allow" or name is "OK")' 2>&1 | grep -v error; }      # macOS asks whether REAPER may use the microphone, or this folder
+for i in $(seq 12); do allow      # and the trial's own reminder, which can only be closed after a few seconds
+  osascript -e 'tell application "System Events" to tell process "REAPER"
+    set w to first window whose name starts with "About"
+    try
+      click button "Still Evaluating" of w
+    on error
+      click button 1 of w
+    end try
+  end tell' > /dev/null 2>&1; sleep 1.5
+  osascript -e 'tell application "System Events" to tell process "REAPER" to get name of every window' 2>/dev/null | grep -q About || break; done
 P=$(osascript -e 'tell application "System Events" to tell process "REAPER" to get {position, size, name} of every window' 2>&1); echo "windows: $P"
-XY=$(osascript -e 'tell application "System Events" to tell process "REAPER"
+read -r X Y A B <<< "$(osascript -e 'tell application "System Events" to tell process "REAPER"
   set frontmost to true
   set w to first window whose name contains "K_Noisefinder"
+  perform action "AXRaise" of w
   set {x, y} to position of w
   set {a, b} to size of w
-  return ((x + a / 2) as integer as text) & "," & ((y + 160) as integer as text)
-end tell' 2>&1); echo "click $XY"
-command -v cliclick > /dev/null || brew install -q cliclick > /dev/null 2>&1; cliclick "c:$XY"; sleep 4; screencapture -x "$NF_OUT/screen 2 file box.png"
+  return (x as integer as text) & " " & (y as integer as text) & " " & (a as integer as text) & " " & (b as integer as text)
+end tell' 2>&1)"; echo "the plugin window: $X $Y $A $B"
+at() { local x=$((X + $1 * A / 960)) y=$((Y + B - 640 * A / 960 + $2 * A / 960)); echo "click $1 $2 = $x,$y"; cliclick "c:$x,$y"; }      # places as on the 960 x 640 front
+at 735 32; sleep 2; screencapture -x "$NF_OUT/screen 2 mic menu.png"; at 765 46; sleep 3; allow; sleep 3; screencapture -x "$NF_OUT/screen 2 mic open.png"; at 735 32; sleep 2      # the microphone: Input 1, listen, stop
+at 495 32; sleep 2; screencapture -x "$NF_OUT/screen 2 noises menu.png"; cliclick kp:esc; sleep 1
+at 626 32; sleep 4; allow; screencapture -x "$NF_OUT/screen 2 file box.png"
 osascript -e 'tell application "System Events" to keystroke "g" using {command down, shift down}'; sleep 2
 osascript -e "tell application \"System Events\" to keystroke \"$NF_PARTS/s3.wav\""; sleep 2; osascript -e 'tell application "System Events" to key code 36'; sleep 2; screencapture -x "$NF_OUT/screen 3 name.png"; osascript -e 'tell application "System Events" to key code 36'
 for i in $(seq 100); do [ -f "$NF_OUT/loaded.txt" ] && break; sleep 1; done

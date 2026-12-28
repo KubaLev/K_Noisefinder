@@ -57,7 +57,7 @@ int main(int argc, char** argv)
         else if (w == "menu") std::cout << "menu: " << ed->lastMenu << "\n";
         else if (w == "drop") { std::string f; std::getline(s, f); ed->filesDropped(juce::StringArray(juce::File::getCurrentWorkingDirectory().getChildFile(juce::String(f.substr(1))).getFullPathName()), 1, 1); wait(200); }
         else if (w == "wait") { int ms; s >> ms; wait(ms); }
-        else if (w == "say") { std::cout << "window: "; for (auto* c : ed->getChildren()) if (! dynamic_cast<juce::ResizableCornerComponent*>(c)) std::cout << "[box] "; std::cout << "note " << p->engine().v_note_n << ", slowest picture " << ed->slowest.load() << " ms\n"; ed->slowest = 0; }
+        else if (w == "say") { std::cout << "window: "; for (auto* c : ed->getChildren()) if (! dynamic_cast<juce::ResizableCornerComponent*>(c)) std::cout << "[box] "; std::cout << "note " << p->engine().v_note_n << ", slowest picture " << ed->slowest.load() << " ms, engine held " << p->frameSum / juce::jmax(1, p->frames) << " ms, at most " << p->frameMost << ", drawings " << p->frames << "\n"; ed->slowest = 0; p->frames = 0; p->frameSum = p->frameMost = 0; }
         else if (w == "name") { bool ok; std::string t; s >> ok; std::getline(s, t); for (auto* c : ed->getChildren()) for (auto* q : c->getChildren()) { if (auto* e = dynamic_cast<juce::TextEditor*>(q)) if (t.size() > 1) e->setText(juce::String(t.substr(1))); } juce::TextButton* hit = nullptr; for (auto* c : ed->getChildren()) for (auto* q : c->getChildren()) if (auto* b = dynamic_cast<juce::TextButton*>(q)) if (b->getButtonText() == (ok ? "Save" : "Cancel")) hit = b; std::cout << "name box: " << (hit != nullptr) << "\n"; if (hit) hit->triggerClick(); wait(300); }
         else if (w == "picture")
         {

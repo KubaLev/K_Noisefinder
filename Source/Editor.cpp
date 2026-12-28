@@ -26,7 +26,7 @@ public:
     void resized() override { auto r = area().reduced(20, 16); auto b = r.removeFromBottom(30); yes.setBounds(b.removeFromRight(90)); b.removeFromRight(8); no.setBounds(b.removeFromRight(90)); name.setBounds(r.withTrimmedTop(32).removeFromTop(30)); }
     juce::TextEditor name;
 private:
-    juce::Rectangle<int> area() const { return getLocalBounds().withSizeKeepingCentre(juce::jmin(440, getWidth() - 40), asks ? 150 : 170); }
+    juce::Rectangle<int> area() const { return getLocalBounds().withSizeKeepingCentre(juce::jmin(440, getWidth() - 40), asks ? 150 : 140); }
     void finish(bool ok) { auto f = done; const auto t = name.getText(); if (f) f(ok, t); }      // this may delete the box
     juce::String text; std::function<void(bool, juce::String)> done; bool asks; juce::TextButton yes, no { "Cancel" };
 };
@@ -88,6 +88,7 @@ void NfEditor::filesDropped(const juce::StringArray& f, int, int) { if (f.size()
 
 void NfEditor::run()
 {
+    { double a, b; NfPainter::measure("K", 13, a, b); }              // finding the font takes a moment the first time: not while the engine is held
     NfPainter painter; std::vector<NfDraw> list; NfProcessor::Mouse m; int lastButtons = 0;
     while (! threadShouldExit())
     {

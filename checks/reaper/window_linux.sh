@@ -5,7 +5,7 @@ for i in $(seq 60); do [ -f "$NF_OUT/ready.txt" ] && break; sleep 1
 [ -f "$NF_OUT/ready.txt" ] || { import -window root "$NF_OUT/screen 1 stuck.png"; touch "$NF_OUT/end.txt"; exit 0; }
 import -window root "$NF_OUT/screen 1 open.png"
 W=$(xdotool search --name "K_Noisefinder" | tail -1); echo "window $W"; xdotool getwindowgeometry "$W"
-eval "$(xdotool getwindowgeometry --shell "$W")"; xdotool mousemove $((X + WIDTH / 2)) $((Y + 130)) click 1; sleep 4
+eval "$(xdotool getwindowgeometry --shell "$W")"; xdotool mousemove $((X + 626 * WIDTH / 960)) $((Y + HEIGHT - 608 * WIDTH / 960)) click 1; sleep 4
 import -window root "$NF_OUT/screen 2 file box.png"
 xdotool type --delay 40 "$NF_PARTS/s3.wav"; sleep 1; xdotool key Return; sleep 2; import -window root "$NF_OUT/screen 3 after.png"
 for i in $(seq 100); do [ -f "$NF_OUT/loaded.txt" ] && break; sleep 1; done

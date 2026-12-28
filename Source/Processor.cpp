@@ -265,7 +265,13 @@ void NfProcessor::frame(const Mouse& m, int w, int h, std::vector<NfDraw>& out)
     nf->v_gfx_w = w; nf->v_gfx_h = h; nf->v_gfx_ext_retina = 1; nf->v_gfx_mode = 0; nf->v_gfx_a = 1; nf->v_gfx_dest = -1; nf->v_gfx_x = nf->v_gfx_y = 0;
     nf->hostTime = juce::Time::getMillisecondCounterHiRes() * 0.001;
     knobsToEngine(false);
+   #if NF_TEST
+    const auto t0 = juce::Time::getMillisecondCounterHiRes();
+   #endif
     nf->list.clear(); nf->gfx(); out.swap(nf->list);
+   #if NF_TEST
+    const auto t1 = juce::Time::getMillisecondCounterHiRes() - t0; if (frames < 100000) { ++frames; frameSum += t1; frameMost = juce::jmax(frameMost, t1); }
+   #endif
     if (m.buttons != 0 || m.wheel != 0 || nf->v_dn_was != 0) owed = settleTime;           // whatever was turned or pressed: its tables are finished before a render
     for (auto* k : knobs) k->engine = *nf->SL[k->number];
 }
@@ -289,6 +295,7 @@ bool NfProcessor::openText(const std::string& name, std::vector<double>& to)
 // the birds that come with it, a preset, or the last sound
 bool NfProcessor::openSound(const std::string& name, std::vector<float>& to, int& channels, double& soundRate)
 {
+    struct Free { juce::CriticalSection& l; explicit Free(juce::CriticalSection& x) : l(x) { l.exit(); } ~Free() { l.enter(); } } letGo(lock);      // the sound goes on while the file is read
     const juce::String n(name); std::unique_ptr<juce::AudioFormatReader> in;
     if (n.startsWith("K_Bird "))
     {

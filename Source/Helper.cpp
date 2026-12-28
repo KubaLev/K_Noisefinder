@@ -189,7 +189,7 @@ void NfHelper::save()
         const juce::ScopedLock sl(p.lock); auto* g = p.nf->G; kept = g[20];
         const int n = juce::jlimit(0, (int) p.nf->v_smax, (int) g[21]); j->rate = std::floor(g[22] + 0.5); if (n < 1 || j->rate < 1000) return;
         j->settings.assign(g + 1000, g + 1300); if (g[200] > 0) j->settings.insert(j->settings.end(), g + 200, g + 568);
-        for (int i = 0; i < n; ++i) j->sound.push_back((float) g[2000 + i]);
+        j->sound.reserve((size_t) n); for (int i = 0; i < n; ++i) j->sound.push_back((float) g[2000 + i]);
         std::string s; for (int i = 0; i < 60 && g[100 + i] > 0; ++i) s += (char) (int) g[100 + i];
         name = juce::String::fromUTF8(s.data(), (int) s.size()); if (name.isNotEmpty()) name << " ";
         name << juce::String(NfEngine::kindNames[juce::jlimit(0, NfEngine::kindCount - 1, (int) g[1040])]).toLowerCase();
@@ -218,7 +218,7 @@ void NfHelper::lastSound()
         if (n < 1 || last.rate < 1000) { g[24] = g[23]; return; }
         last.settings.assign(g + 1000, g + 1300);
         if (g[200] > 0) last.settings.insert(last.settings.end(), g + 200, g + 568);
-        last.sound.clear(); if (! last.same) for (int i = 0; i < n; ++i) last.sound.push_back((float) g[2000 + i]);
+        last.sound.clear(); last.sound.reserve((size_t) n); if (! last.same) for (int i = 0; i < n; ++i) last.sound.push_back((float) g[2000 + i]);
         last.on = true;
     }
     startThread(juce::Thread::Priority::low); notify();
