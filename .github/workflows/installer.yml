@@ -28,7 +28,12 @@ jobs:
           (open "$P" &) ; sleep 12; shot "1 double click"
           for p in CoreServicesUIAgent Installer; do ui "tell application \"System Events\" to tell process \"$p\" to get {name, value of static texts, name of buttons} of every window"; done
           W=$(osascript -e 'tell application "Finder" to get item 3 of (get bounds of window of desktop)'); echo "screen $W wide"; cliclick "c:$((W / 2)),$((W * 243 / 1000))"; sleep 3; shot "1b after Done"
-          open "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Security"; sleep 12; shot "2 settings"
+          U="x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Security"
+          for t in 1 2 3 4; do
+            open -a "System Settings"; sleep 8; open "$U"; sleep 8
+            n=$(osascript -e 'tell application "System Events" to tell process "System Settings" to count windows' 2>&1); echo "settings windows: $n"
+            test "$n" != 0 && break; killall "System Settings"; sleep 4
+          done; shot "2 settings"
           ui 'tell application "System Events" to tell process "System Settings"
             set frontmost to true
             set o to ""
