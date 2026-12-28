@@ -52,7 +52,7 @@ jobs:
         run: |
           shasum -a 256 zip/*.zip; mkdir -p ~/Downloads; ditto -x -k zip/*.zip ~/Downloads; xattr -r -w com.apple.quarantine "0083;00000000;Safari;" ~/Downloads/"K_Noisefinder for Mac"
           grep -E '^(cd ~/Downloads|ditto K_|xattr -dr)' "$HOME/Downloads/K_Noisefinder for Mac/READ ME FIRST.txt" > steps.sh; zsh steps.sh
-          curl -sSfL -o r.dmg "${REAPER}_universal.dmg"; mkdir vol; yes | hdiutil attach r.dmg -nobrowse -mountpoint "$PWD/vol" > /dev/null; ls vol; mkdir app; cp -R vol/REAPER.app app/; touch app/reaper.ini
+          curl -sSfL -o r.dmg "${REAPER}_universal.dmg"; mkdir vol; yes | hdiutil attach r.dmg -nobrowse -mountpoint "$PWD/vol" > /dev/null; ls vol; mkdir app; cp -R vol/REAPER.app app/; touch app/reaper.ini; mkdir -p ~/Library/"Application Support/Propellerhead Software/ReWire"; ls -la app/REAPER.app/Contents/Plugins | head -20; find app -iname "*rewire*" | head
           HOMEBREW_NO_AUTO_UPDATE=1 brew install -q cliclick > /dev/null 2>&1 || echo "no cliclick"
       - name: REAPER, VST3 then AU
         run: |
