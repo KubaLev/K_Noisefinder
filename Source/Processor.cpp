@@ -76,7 +76,15 @@ void NfProcessor::knobsToEngine(bool all)
             k->seen = v;
         }
     }
-    if (any) nf->slider();
+    if (any) { nf->slider(); owed = settleTime; }
+}
+
+// After a new sound or a turned knob the engine makes its tables bit by bit, while audio runs. This does the rest of that work in one go, silently.
+void NfProcessor::finishWork(double mostMilliseconds)
+{
+    nf->midiIn.clear(); nf->midiPos = 0; nf->v_play_state = 0;
+    const auto until = juce::Time::getMillisecondCounterHiRes() + mostMilliseconds;
+    while ((owed > 0 || nf->v_stg_ready != 0 || nf->v_working != 0) && juce::Time::getMillisecondCounterHiRes() < until) step(512, nullptr, nullptr);
 }
 
 void NfProcessor::processBlock(juce::AudioBuffer<float>& out, juce::MidiBuffer& midi)
@@ -87,6 +95,11 @@ void NfProcessor::processBlock(juce::AudioBuffer<float>& out, juce::MidiBuffer& 
     out.clear();
     if (n <= 0 || rate <= 0 || out.getNumChannels() < 1) return;
     const juce::ScopedLock sl(lock);
+
+    // a render must not start with half made tables: there every note counts from the first one on
+    const bool rendering = isNonRealtime();
+    if (rendering && (fresh || ! wasRendering)) { knobsToEngine(false); finishWork(10000); }
+    wasRendering = rendering; fresh = false;
 
     nf->v_play_state = 0;
     if (auto* head = getPlayHead())
@@ -110,8 +123,11 @@ void NfProcessor::processBlock(juce::AudioBuffer<float>& out, juce::MidiBuffer& 
 void NfProcessor::step(int n, float* l, float* r)
 {
     knobsToEngine(false);
+    if (! wishes.empty()) owed = settleTime;
     for (auto& w : wishes) (*nf).*(w.what) = w.value;
     wishes.clear();
+    if (nf->v_stg_ready != 0) owed = settleTime;
+    owed -= n / rate;
     if (nf->v_want_undo != 0.0 && nf->v_an == 0.0) { nf->v_want_undo = 0; nf->v_rq_snap = 1; }   // the REAPER version's window does this: a step for Undo
     nf->v_beat_position = beat;
     nf->v_samplesblock = n;
@@ -134,12 +150,12 @@ void NfProcessor::timerCallback()
     if (juce::Time::getMillisecondCounter() - lastBlock.load() > 500)
     {
         const juce::ScopedTryLock tl(lock);
-        if (tl.isLocked() && rate > 0 && (! wishes.empty() || nf->v_stg_ready != 0 || nf->v_working != 0))
+        if (tl.isLocked() && rate > 0)
         {
             juce::ScopedNoDenormals quietNumbers;
-            nf->midiIn.clear(); nf->midiPos = 0; nf->v_play_state = 0;
-            const auto until = juce::Time::getMillisecondCounterHiRes() + 25.0;
-            do step(512, nullptr, nullptr); while (juce::Time::getMillisecondCounterHiRes() < until);
+            knobsToEngine(false);
+            if (! wishes.empty()) owed = settleTime;
+            finishWork(25);
         }
     }
     for (auto* k : knobs)
@@ -272,7 +288,7 @@ void NfProcessor::setStateInformation(const void* data, int size)
             for (auto* k : knobs)
                 if (k->number == s.first && std::isfinite(s.second)) *nf->SL[s.first] = juce::jlimit(k->lo, k->hi, s.second);
         nf->state = &st; nf->statePos = 0; nf->stateReading = true; nf->serialize(); nf->state = nullptr;
-        nf->slider();
+        nf->slider(); owed = settleTime; fresh = true;
         for (auto* k : knobs) k->engine = *nf->SL[k->number];
     }
     for (auto* k : knobs)

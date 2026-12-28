@@ -51,6 +51,9 @@ private:
     void timerCallback() override;
     void knobsToEngine(bool all);
     void step(int n, float* l, float* r);                           // one block of the engine; the lock is held
+    void finishWork(double mostMilliseconds);                       // the lock is held
+    static constexpr double settleTime = 12;                        // seconds of engine time: the slowest sound type (drum pads) needs 8.5
+    double owed = 0; bool fresh = false, wasRendering = false;
     std::atomic<juce::uint32> lastBlock { 0 };
     std::unique_ptr<NfEngine> nf;
     juce::CriticalSection lock;                                     // the engine belongs to one thread at a time

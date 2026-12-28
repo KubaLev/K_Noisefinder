@@ -5,7 +5,7 @@ for i in $(seq 90); do [ -f "$NF_OUT/ready.txt" ] && break; sleep 1
     set o to ""
     repeat with w in windows
       set o to o & name of w & "; "
-      if exists button "No" of w then
+      if exists button "No" of w and name of w does not contain "canning" then
         if name of w contains "ortable" then
           click button "Yes" of w
         else
@@ -18,7 +18,8 @@ for i in $(seq 90); do [ -f "$NF_OUT/ready.txt" ] && break; sleep 1
   end tell' 2>&1
   [ $i = 25 ] && screencapture -x "$NF_OUT/screen 0 waiting.png"; done
 [ -f "$NF_OUT/ready.txt" ] || { screencapture -x "$NF_OUT/screen 1 stuck.png"; touch "$NF_OUT/end.txt"; exit 0; }
-screencapture -x "$NF_OUT/screen 1 open.png"
+sleep 9; screencapture -x "$NF_OUT/screen 1 open.png"
+osascript -e 'tell application "System Events" to tell process "REAPER" to click button "Still Evaluating" of (first window whose name starts with "About")' 2>&1; sleep 1      # the trial's own reminder
 P=$(osascript -e 'tell application "System Events" to tell process "REAPER" to get {position, size, name} of every window' 2>&1); echo "windows: $P"
 XY=$(osascript -e 'tell application "System Events" to tell process "REAPER"
   set frontmost to true

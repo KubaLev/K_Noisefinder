@@ -56,10 +56,10 @@ jobs:
             ditto "$p" "$F/$(basename "$f")"
           done
           cp "notes/READ ME FIRST Mac.txt" "$F/READ ME FIRST.txt"
-          ditto -c -k --keepParent "$F" "K_Noisefinder for Mac (test).zip"
+          ditto -c -k --keepParent "$F" "K_Noisefinder for Mac (test 2).zip"
       - name: Install it the way the note says, from a zip marked as downloaded
         run: |
-          mkdir -p ~/Downloads; ditto -x -k "K_Noisefinder for Mac (test).zip" ~/Downloads
+          mkdir -p ~/Downloads; ditto -x -k "K_Noisefinder for Mac (test 2).zip" ~/Downloads
           xattr -r -w com.apple.quarantine "0083;00000000;Safari;" ~/Downloads/"K_Noisefinder for Mac"
           grep -E '^(cd ~/Downloads|ditto K_|xattr -dr)' "$HOME/Downloads/K_Noisefinder for Mac/READ ME FIRST.txt" > steps.sh; test "$(wc -l < steps.sh)" -eq 3; zsh steps.sh
           test -z "$(xattr -lr ~/Library/Audio/Plug-Ins/VST3/K_Noisefinder.vst3 ~/Library/Audio/Plug-Ins/Components/K_Noisefinder.component | grep quarantine)"
@@ -79,9 +79,12 @@ jobs:
         run: |
           cd same; C=../build/nf_check_artefacts/Release/nf_check; "$C" ../checks/hard_use.txt hard.raw | grep -E "idle|junk|load"
           afconvert -f m4af -d aac s3.wav s3.m4a; for e in mp3 m4a; do printf 'rate 48000\nload s3.%s\nidle 4000\n' $e > t.txt; "$C" t.txt t.raw | grep -E "idle|load" | tee t.log; grep -q "sound 1" t.log; done
+      - uses: actions/upload-artifact@v7      # the finished zip as it is, for the page of this run
+        if: matrix.chip == 'apple'
+        with: { path: "K_Noisefinder for Mac (test 2).zip", archive: false }
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "mac-${{ matrix.chip }}", path: "K_Noisefinder for Mac (test).zip" }
+        with: { name: "mac-${{ matrix.chip }}", path: "K_Noisefinder for Mac (test 2).zip" }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "pictures-mac-${{ matrix.chip }}", path: "same/*.png", if-no-files-found: ignore }
@@ -104,12 +107,12 @@ jobs:
           $f = "K_Noisefinder for Windows"; New-Item -ItemType Directory $f | Out-Null
           Copy-Item -Recurse build/K_Noisefinder_artefacts/Release/VST3/K_Noisefinder.vst3 $f
           (Get-Content "notes/READ ME FIRST Windows.txt") | Set-Content -Encoding ascii "$f/READ ME FIRST.txt"
-          Compress-Archive $f "K_Noisefinder for Windows (test).zip"
+          Compress-Archive $f "K_Noisefinder for Windows (test 2).zip"
           & "$env:ProgramFiles\Microsoft Visual Studio\2022\Enterprise\VC\Tools\Llvm\x64\bin\llvm-readobj.exe" --coff-imports "$f/K_Noisefinder.vst3/Contents/x86_64-win/K_Noisefinder.vst3" | Select-String "Name: .*dll"
       - name: Install it the way the note says
         shell: pwsh
         run: |
-          Expand-Archive "K_Noisefinder for Windows (test).zip" "$env:USERPROFILE\Downloads"
+          Expand-Archive "K_Noisefinder for Windows (test 2).zip" "$env:USERPROFILE\Downloads"
           New-Item -ItemType Directory -Force "C:\Program Files\Common Files\VST3" | Out-Null
           Copy-Item -Recurse "$env:USERPROFILE\Downloads\K_Noisefinder for Windows\K_Noisefinder.vst3" "C:\Program Files\Common Files\VST3"
           Get-ChildItem -Recurse "C:\Program Files\Common Files\VST3\K_Noisefinder.vst3" | Select-Object FullName, Length
@@ -127,9 +130,11 @@ jobs:
         run: |
           cd same; C=../build/nf_check_artefacts/Release/nf_check.exe; "$C" ../checks/hard_use.txt hard.raw | grep -E "idle|junk|load"
           printf 'rate 48000\nload s3.mp3\nidle 4000\n' > t.txt; "$C" t.txt t.raw | grep -E "idle|load" | tee t.log; grep -q "sound 1" t.log
+      - uses: actions/upload-artifact@v7
+        with: { path: "K_Noisefinder for Windows (test 2).zip", archive: false }
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: windows, path: "K_Noisefinder for Windows (test).zip" }
+        with: { name: windows, path: "K_Noisefinder for Windows (test 2).zip" }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: pictures-windows, path: "same/*.png", if-no-files-found: ignore }
