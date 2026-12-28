@@ -50,7 +50,15 @@ end tell' 2>&1)"; echo "the plugin window: $X $Y $A $B"
 at() { local x=$((X + $1 * A / 960)) y=$((Y + B - 640 * A / 960 + $2 * A / 960)); echo "click $1 $2 = $x,$y"; cliclick "c:$x,$y"; }      # places as on the 960 x 640 front
 at 735 32; sleep 2; screencapture -x "$NF_OUT/screen 2 mic menu.png"; at 765 46; sleep 3; allow; sleep 3; screencapture -x "$NF_OUT/screen 2 mic open.png"; at 735 32; sleep 2      # the microphone: Input 1, listen, stop
 at 495 32; sleep 2; screencapture -x "$NF_OUT/screen 2 noises menu.png"; cliclick kp:esc; sleep 1
-at 626 32; sleep 4; allow; screencapture -x "$NF_OUT/screen 2 file box.png"
+screencapture -x "$NF_OUT/screen 2 menu gone.png"
+box() { osascript -e 'tell application "System Events" to tell process "REAPER"
+  set o to ""
+  repeat with w in windows
+    set o to o & (name of w as text) & " / " & (subrole of w as text) & " / sheets " & (count of sheets of w) & "; "
+  end repeat
+  return o
+end tell' 2>&1; }
+for i in 1 2 3; do at 626 32; sleep 5; allow; echo "after click $i on Open a file: $(box)"; screencapture -x "$NF_OUT/screen 2 file box $i.png"; box | grep -qiE "open|choose|dialog|sheets [1-9]" && break; done
 osascript -e 'tell application "System Events" to keystroke "g" using {command down, shift down}'; sleep 2
 osascript -e "tell application \"System Events\" to keystroke \"$NF_PARTS/s3.wav\""; sleep 2; osascript -e 'tell application "System Events" to key code 36'; sleep 2; screencapture -x "$NF_OUT/screen 3 name.png"; osascript -e 'tell application "System Events" to key code 36'
 for i in $(seq 100); do [ -f "$NF_OUT/loaded.txt" ] && break; sleep 1; done
