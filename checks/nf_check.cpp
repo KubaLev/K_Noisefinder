@@ -9,11 +9,19 @@ struct Head : juce::AudioPlayHead
     bool on = false; double bpm = 120, beat = 0;
     juce::Optional<PositionInfo> getPosition() const override { PositionInfo p; p.setBpm(bpm); p.setPpqPosition(beat); p.setIsPlaying(on); p.setTimeSignature(TimeSignature { 4, 4 }); return p; }
 };
+static void wait(int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil(ms); }
+static void point(NfEditor* e, float x, float y, int b, int what)
+{
+    const float k = (float) e->getWidth() / 960; const juce::Point<float> at(x * k, y * k); auto src = juce::Desktop::getInstance().getMainMouseSource();
+    const juce::ModifierKeys m(((b & 1) ? juce::ModifierKeys::leftButtonModifier : 0) | ((b & 2) ? juce::ModifierKeys::rightButtonModifier : 0) | ((b & 4) ? juce::ModifierKeys::ctrlModifier : 0));
+    const juce::MouseEvent v(src, at, m, 0, 0, 0, 0, 0, e, e, juce::Time(), at, juce::Time(), 1, false);
+    if (what == 0) e->mouseDown(v); else if (what == 1) e->mouseUp(v); else if (what == 2) e->mouseDrag(v); else e->mouseMove(v);
+}
 int main(int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI gui;
     std::ifstream in(argv[1]); std::ofstream out(argv[2], std::ios::binary);
-    auto p = std::make_unique<NfProcessor>(); Head head; double rate = 48000; juce::MidiBuffer midi; std::string line; juce::ignoreUnused(argc);
+    auto p = std::make_unique<NfProcessor>(); Head head; double rate = 48000; juce::MidiBuffer midi; std::string line; juce::ignoreUnused(argc); std::unique_ptr<NfEditor> ed;
     while (std::getline(in, line))
     {
         std::istringstream s(line); std::string w; s >> w;
@@ -37,13 +45,25 @@ int main(int argc, char** argv)
                 if (head.on) head.beat += size * head.bpm / 60 / rate;
             }
         }
-        else if (w == "idle") { int ms = 0; s >> ms; juce::MessageManager::getInstance()->runDispatchLoopUntil(ms); const auto k = p->look(); std::cout << "idle: sound " << k.sound << " busy " << k.busy << " kind " << NfEngine::kindNames[k.kind] << "\n"; }      // no audio from the host at all
-        else if (w == "window")      // window <picture.png> <page> [width height]
+        else if (w == "idle") { int ms = 0; s >> ms; juce::MessageManager::getInstance()->runDispatchLoopUntil(ms); auto& n = p->engine(); std::cout << "idle: sound " << (n.v_nsnd > 0) << " busy " << (n.v_working != 0 || n.v_stg_ready != 0) << " kind " << NfEngine::kindNames[(int) n.v_kind] << "\n"; }      // no audio from the host at all
+        // the window: window <width> <height> | click x y [2 = right, 4 = finely] | twice x y | drag x y x2 y2 | wheel x y n | hover x y | answer n (to the next menu) | name ok text | picture file | close. Places as on the 960 x 640 front
+        else if (w == "window") { int wide = 960, high = 640; s >> wide >> high; ed.reset(dynamic_cast<NfEditor*>(p->createEditor())); ed->setSize(wide, high); p->helperOn = true; wait(400); }
+        else if (w == "close") ed.reset();
+        else if (w == "click" || w == "twice") { float x, y; int b = 1; s >> x >> y >> b; for (int i = 0; i < (w == "twice" ? 2 : 1); ++i) { point(ed.get(), x, y, b, 0); wait(40); point(ed.get(), x, y, b, 1); wait(40); } wait(120); }
+        else if (w == "drag") { float x, y, x2, y2; s >> x >> y >> x2 >> y2; point(ed.get(), x, y, 1, 0); wait(40); for (int i = 1; i <= 8; ++i) { point(ed.get(), x + (x2 - x) * (float) i / 8, y + (y2 - y) * (float) i / 8, 1, 2); wait(40); } point(ed.get(), x2, y2, 1, 1); wait(120); }
+        else if (w == "hover") { float x, y; s >> x >> y; point(ed.get(), x, y, 0, 3); wait(100); }
+        else if (w == "wheel") { float x, y, n; s >> x >> y >> n; const float k = (float) ed->getWidth() / 960; auto src = juce::Desktop::getInstance().getMainMouseSource(); const juce::Point<float> at(x * k, y * k); juce::MouseWheelDetails d; d.deltaX = 0; d.deltaY = n; d.isReversed = d.isSmooth = d.isInertial = false; ed->mouseWheelMove(juce::MouseEvent(src, at, {}, 0, 0, 0, 0, 0, ed.get(), ed.get(), juce::Time(), at, juce::Time(), 1, false), d); wait(120); }
+        else if (w == "answer") { int n; s >> n; ed->answers.push_back(n); }
+        else if (w == "menu") std::cout << "menu: " << ed->lastMenu << "\n";
+        else if (w == "drop") { std::string f; std::getline(s, f); ed->filesDropped(juce::StringArray(juce::File::getCurrentWorkingDirectory().getChildFile(juce::String(f.substr(1))).getFullPathName()), 1, 1); wait(200); }
+        else if (w == "wait") { int ms; s >> ms; wait(ms); }
+        else if (w == "say") { std::cout << "window: "; for (auto* c : ed->getChildren()) if (! dynamic_cast<juce::ResizableCornerComponent*>(c)) std::cout << "[box] "; std::cout << "note " << p->engine().v_note_n << ", slowest picture " << ed->slowest.load() << " ms\n"; ed->slowest = 0; }
+        else if (w == "name") { bool ok; std::string t; s >> ok; std::getline(s, t); for (auto* c : ed->getChildren()) for (auto* q : c->getChildren()) { if (auto* e = dynamic_cast<juce::TextEditor*>(q)) if (t.size() > 1) e->setText(juce::String(t.substr(1))); } juce::TextButton* hit = nullptr; for (auto* c : ed->getChildren()) for (auto* q : c->getChildren()) if (auto* b = dynamic_cast<juce::TextButton*>(q)) if (b->getButtonText() == (ok ? "Save" : "Cancel")) hit = b; std::cout << "name box: " << (hit != nullptr) << "\n"; if (hit) hit->triggerClick(); wait(300); }
+        else if (w == "picture")
         {
-            std::string f; int page = 0, wide = 0, high = 0; s >> f >> page >> wide >> high; std::unique_ptr<NfEditor> e(dynamic_cast<NfEditor*>(p->createEditor()));
-            if (wide > 0) e->setSize(wide, high);
-            e->showPage(page); juce::MessageManager::getInstance()->runDispatchLoopUntil(300);
-            auto pic = e->createComponentSnapshot(e->getLocalBounds(), true, 1.0f); juce::File out_(juce::File::getCurrentWorkingDirectory().getChildFile(juce::String(f))); out_.deleteFile(); juce::FileOutputStream o(out_); juce::PNGImageFormat().writeImageToStream(pic, o);
+            std::string f; float k = 1; s >> f >> k;
+            for (int i = 0; i < 2; ++i) { ed->createComponentSnapshot(ed->getLocalBounds(), true, k); wait(300); }         // the second one is painted at that size
+            auto pic = ed->createComponentSnapshot(ed->getLocalBounds(), true, k); juce::File o_(juce::File::getCurrentWorkingDirectory().getChildFile(juce::String(f))); o_.deleteFile(); juce::FileOutputStream o(o_); juce::PNGImageFormat().writeImageToStream(pic, o);
         }
         else if (w == "junk")        // a damaged song: every piece of a real one, cut short or scribbled on
         {
@@ -62,8 +82,9 @@ int main(int argc, char** argv)
         else if (w == "open") { std::string f; s >> f; juce::MemoryBlock m; juce::File::getCurrentWorkingDirectory().getChildFile(juce::String(f)).loadFileAsData(m); p->setStateInformation(m.getData(), (int) m.getSize()); }
         else if (w == "turned") juce::MessageManager::getInstance()->runDispatchLoopUntil(120);      // the timer shows what the engine turned
         else if (w == "show") { std::string f; s >> f; std::ofstream o(f, std::ios::binary); o.write((const char*) p->engine().M, 8L * p->engine().memN); std::string v; while (s >> v) if (auto* q = p->engine().find(v.c_str())) std::cout << "show " << v << " " << juce::String(*q, 12) << "\n"; }
-        else if (w == "reopen") { juce::MemoryBlock m; p->getStateInformation(m); p = std::make_unique<NfProcessor>(); p->setPlayHead(&head); p->prepareToPlay(rate, 512); p->setStateInformation(m.getData(), (int) m.getSize()); std::cout << "state " << m.getSize() << "\n"; }
+        else if (w == "reopen") { juce::MemoryBlock m; p->getStateInformation(m); ed.reset(); p = std::make_unique<NfProcessor>(); p->setPlayHead(&head); p->prepareToPlay(rate, 512); p->setStateInformation(m.getData(), (int) m.getSize()); std::cout << "state " << m.getSize() << "\n"; }
     }
     for (auto* k : p->knobs) std::cout << dynamic_cast<juce::AudioProcessorParameterWithID*>(k->param)->paramID << " " << k->param->convertFrom0to1(k->param->getValue()) << " " << k->engine.load() << "\n";
+    ed.reset();
     return 0;
 }

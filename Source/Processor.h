@@ -2,12 +2,13 @@
 #pragma once
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "nf_engine.h"
+#include "Helper.h"
 
 #ifndef NF_TEST
  #define NF_TEST 0
 #endif
 
-class NfProcessor : public juce::AudioProcessor, private juce::Timer
+class NfProcessor : public juce::AudioProcessor, private juce::Timer, private NfHost
 {
 public:
     NfProcessor();
@@ -32,13 +33,16 @@ public:
     void setStateInformation(const void*, int) override;
 
     // for the window (message thread)
+    static const char* const cantRead;
     juce::String loadSound(const juce::File&);                      // empty when it went well, else what's wrong
+    // hands a sound to the engine; false while it is still busy with the last one. Pieces: where in the file the sound comes from, in seconds
+    bool stage(const std::vector<double>& sound, double soundRate, juce::String name, const juce::File& from, double wholeLength, const std::vector<std::pair<double, double>>& pieces, bool moved);
     void press(double NfEngine::* wish, double value = 1.0);        // a button: the engine does it in its next block
-    struct Look { int kind = 0, note = 0, version = 0; bool sound = false, busy = false, pads = false; int pad[16] = {}; bool padReady[16] = {}; juce::String name; };
-    Look look();
-    std::vector<float> shape(int points);                           // the recording's outline, 0 to 1
-    juce::File lastFolder;
-    juce::MidiKeyboardState keys;
+    // one picture of the window, as a list of what to draw (the window's own thread)
+    struct Mouse { double x = 0, y = 0, wheel = 0; int buttons = 0; };
+    void frame(const Mouse&, int width, int height, std::vector<NfDraw>&);
+    std::function<int(const juce::String& items, int x, int y)> menu;      // set by the window: shows a menu and waits for the answer. Called without the lock
+    void windowOpen(bool);
     juce::AudioFormatManager formats;
 
     struct Knob { int number; juce::RangedAudioParameter* param; double step, lo, hi; std::atomic<float> seen { 0.0f }; std::atomic<double> engine { 0.0 }; };
@@ -48,18 +52,30 @@ public:
    #endif
 
 private:
+    friend class NfHelper;
     void timerCallback() override;
+    void begin();                                                   // the engine's first start, if the host hasn't given a sample rate yet
+    void measure(const std::string&, int size, double& w, double& h) override;
+    int choose(const std::string&, double x, double y) override;
+    bool openText(const std::string&, std::vector<double>&) override;
+    bool openSound(const std::string&, std::vector<float>&, int& channels, double& soundRate) override;
     void knobsToEngine(bool all);
     void step(int n, float* l, float* r);                           // one block of the engine; the lock is held
     void finishWork(double mostMilliseconds);                       // the lock is held
     static constexpr double settleTime = 12;                        // seconds of engine time: the slowest sound type (drum pads) needs 8.5
     double owed = 0; bool fresh = false, wasRendering = false;
-    std::atomic<juce::uint32> lastBlock { 0 };
+    std::atomic<juce::uint32> lastBlock { 0 }, lastIdle { 0 }; std::atomic<bool> window { false };
+public:
+    bool helperOn = ! NF_TEST;                                      // the checks switch it on where they want it
+private:
     std::unique_ptr<NfEngine> nf;
     juce::CriticalSection lock;                                     // the engine belongs to one thread at a time
     struct Wish { double NfEngine::* what; double value; };
     std::vector<Wish> wishes;
     double rate = 0;
     double beat = 0;
+public:
+    NfHelper helper { *this };                                      // last, so it goes first
+private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(NfProcessor)
 };

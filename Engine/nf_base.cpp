@@ -1,4 +1,6 @@
 #include "nf_base.h"
+#include <cctype>
+#include <cstdio>
 #include <mutex>
 #include <chrono>
 
@@ -91,15 +93,23 @@ double NfBase::f_midirecv(double& o, double& s, double& a, double& c, double)
     if (midiPos >= midiIn.size()) return 0;
     const auto& e = midiIn[midiPos++]; o = e.offset; s = e.status; a = e.d1; c = e.d2; return s;
 }
-double NfBase::f_file_var(double, double& v)
+double NfBase::f_file_var(double h, double& v)
 {
+    const int f = (int) h;
+    if (f > 0 && f < 4) { auto& o = files[f]; if (! o.open || o.sound || o.at >= o.numbers.size()) { v = 0; return 0; } v = o.numbers[o.at++]; return 1; }
     if (!stateReading) state->push_back(small(v));
     else v = statePos < state->size() ? (double) (*state)[statePos++] : 0.0;
     return 1;
 }
-double NfBase::f_file_mem(double, double o, double n)
+double NfBase::f_file_mem(double h, double o, double n)
 {
-    const long a = (long) (o + 0.0001), k = (long) (n + 0.0001);
+    const long a = (long) (o + 0.0001), k = (long) (n + 0.0001); const int f = (int) h;
+    if (f > 0 && f < 4)
+    {
+        auto& q = files[f]; long i = 0;
+        for (; i < k && q.open && q.sound && q.at < q.samples.size(); ++i) mm((double) (a + i)) = (double) q.samples[q.at++];
+        return (double) i;
+    }
     for (long i = 0; i < k; ++i)
     {
         if (a + i < 0 || a + i >= memN) { ++outOfRange; return (double) i; }
@@ -109,6 +119,87 @@ double NfBase::f_file_mem(double, double o, double n)
     }
     return (double) k;
 }
+double NfBase::f_file_avail(double h)
+{
+    const int f = (int) h;
+    if (f > 0 && f < 4) return (double) (files[f].sound ? files[f].samples.size() - files[f].at : files[f].numbers.size() - files[f].at);
+    return stateReading ? (double) (state->size() - statePos) : -1.0;
+}
+double NfBase::f_file_open(double name)
+{
+    if (host == nullptr) return -1;
+    for (int f = 1; f < 4; ++f)
+        if (! files[f].open)
+        {
+            auto& o = files[f]; o = File(); const auto n = text(name); const bool numbers = n.size() > 4 && n.compare(n.size() - 4, 4, ".txt") == 0;
+            o.sound = ! numbers; o.open = numbers ? host->openText(n, o.numbers) : host->openSound(n, o.samples, o.channels, o.rate);
+            return o.open ? (double) f : -1.0;
+        }
+    return -1;
+}
+double NfBase::f_file_close(double h) { const int f = (int) h; if (f > 0 && f < 4) files[f] = File(); return 0; }
+double NfBase::f_file_riff(double h, double& channels, double& rate) { const int f = (int) h; channels = rate = 0; if (f > 0 && f < 4 && files[f].sound) { channels = files[f].channels; rate = files[f].rate; } return 0; }
 
+// ---- texts: 1 to 31 have a name in the code, from 1000 on they stand in it as they are
+std::string NfBase::text(double i) const
+{
+    const long k = (long) (i + 0.0001);
+    if (k >= 1000 && k < 1000 + literalCount) return literals[k - 1000];
+    return k > 0 && k < (long) named.size() ? named[(size_t) k] : std::string();
+}
+double NfBase::f_strcpy(double to, double from) { const long k = (long) to; if (k > 0 && k < (long) named.size()) named[(size_t) k] = text(from); return to; }
+double NfBase::f_strcat(double to, double from) { const long k = (long) to; if (k > 0 && k < (long) named.size() && named[(size_t) k].size() < 60000) named[(size_t) k] += text(from); return to; }
+double NfBase::f_str_getchar(double s, double at) { const auto t = text(s); const long i = (long) at; return i >= 0 && i < (long) t.size() ? (double) (unsigned char) t[(size_t) i] : 0.0; }
+double NfBase::f_str_setchar(double s, double at, double c)
+{
+    const long k = (long) s, i = (long) at; if (k < 1 || k >= (long) named.size()) return s;
+    auto& t = named[(size_t) k]; if (i >= 0 && i < (long) t.size()) t[(size_t) i] = (char) (int) c; else if (i == (long) t.size() && i < 60000) t += (char) (int) c;
+    return s;
+}
+double NfBase::f_sprintf(double to, double form, const double* v, int n)
+{
+    const auto f = text(form); std::string o; int k = 0; char b[128];
+    for (size_t i = 0; i < f.size(); ++i)
+    {
+        if (f[i] != '%') { o += f[i]; continue; }
+        if (i + 1 < f.size() && f[i + 1] == '%') { o += '%'; ++i; continue; }
+        size_t e = i + 1; while (e < f.size() && ! std::isalpha((unsigned char) f[e])) ++e;
+        if (e >= f.size() || e - i > 12) break;
+        const std::string how = f.substr(i, e - i); const char c = f[e]; const double x = k < n ? v[k] : 0.0; ++k; i = e;
+        if (c == 's') { o += text(x); continue; }
+        if (c == 'd' || c == 'i') std::snprintf(b, sizeof b, (how + "lld").c_str(), (long long) x);
+        else if (c == 'f' || c == 'g') std::snprintf(b, sizeof b, (how + c).c_str(), std::fabs(x) < 1e15 ? x : 0.0);
+        else b[0] = 0;
+        o += b;
+    }
+    const long t = (long) to; if (t > 0 && t < (long) named.size()) named[(size_t) t] = o;
+    return to;
+}
+
+// ---- drawing: only written down here, painted later without holding up the sound
+NfDraw& NfBase::draw(char what)
+{
+    static NfDraw spare; if (list.size() > 200000) return spare;
+    list.emplace_back(); auto& d = list.back();
+    d.what = what; d.add = ((int) *pen.mode & 1) != 0; d.on = (int) *pen.dest; d.r = (float) *pen.r; d.g = (float) *pen.g; d.b = (float) *pen.b; d.a = (float) *pen.a;
+    return d;
+}
+static void put(NfDraw& d, std::initializer_list<double> v) { int i = 0; for (double x : v) d.v[i++] = std::isfinite(x) ? (float) x : 0.0f; }
+double NfBase::f_gfx_rect(double x, double y, double w, double h, double) { put(draw('r'), { x, y, w, h }); return 0; }
+double NfBase::f_gfx_line(double x, double y, double x2, double y2, double) { put(draw('l'), { x, y, x2, y2 }); return 0; }
+double NfBase::f_gfx_circle(double x, double y, double r, double full, double) { put(draw(tr(full) ? 'c' : 'o'), { x, y, r }); return 0; }
+double NfBase::f_gfx_triangle(double x, double y, double x2, double y2, double x3, double y3) { put(draw('t'), { x, y, x2, y2, x3, y3 }); return 0; }
+double NfBase::f_gfx_arc(double x, double y, double r, double from, double to, double) { put(draw('a'), { x, y, r, from, to }); return 0; }
+double NfBase::f_gfx_blit(double im, double, double, double sx, double sy, double sw, double sh, double x, double y, double w, double h) { auto& d = draw('b'); d.im = (int) im; put(d, { sx, sy, sw, sh, x, y, w, h }); return 0; }
+double NfBase::f_gfx_drawstr(double s)
+{
+    auto& d = draw('s'); d.text = text(s); d.size = pen.size; put(d, { *pen.x, *pen.y });
+    double w = 0, h = 0; if (host) host->measure(d.text, pen.size, w, h); *pen.x += w; return 0;
+}
+double NfBase::f_gfx_measurestr(double s, double& w, double& h) { double a = 0, c = 0; if (host) host->measure(text(s), pen.size, a, c); w = a; h = c; return 0; }
+double NfBase::f_gfx_showmenu(double s) { if (host == nullptr) return 0; void* k = here(); const int r = host->choose(text(s), *pen.x, *pen.y); back(k); return r; }
+double NfBase::f_gfx_getdropfile(double i, double to) { if (i < 0) { dropped.clear(); return 0; } if ((size_t) i >= dropped.size()) return 0; const long k = (long) to; if (k > 0 && k < (long) named.size()) named[(size_t) k] = dropped[(size_t) i]; return 1; }
+double NfBase::f_gfx_getimgdim(double im, double& w, double& h) { auto p = pictures.find((int) im); w = p == pictures.end() ? 0 : p->second.first; h = p == pictures.end() ? 0 : p->second.second; return 0; }
+double NfBase::f_gfx_setimgdim(double im, double w, double h) { pictures[(int) im] = { (int) w, (int) h }; auto& d = draw('n'); d.im = (int) im; put(d, { w, h }); return 0; }
 
 double NfBase::power(double a, double b) { return std::pow(a, b); }

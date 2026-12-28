@@ -1,5 +1,6 @@
 #include "Processor.h"
 #include "Editor.h"
+#include "BinaryData.h"
 
 namespace
 {
@@ -47,10 +48,15 @@ bool NfProcessor::isBusesLayoutSupported(const BusesLayout& l) const
     return l.getMainOutputChannelSet() == juce::AudioChannelSet::stereo();
 }
 
+void NfProcessor::begin()
+{
+    if (rate > 0) return;
+    rate = 44100; nf->v_srate = rate; nf->v_samplesblock = 512; nf->v_tempo = 120; nf->v_ts_num = nf->v_ts_denom = 4; nf->midiIn.reserve(4096); nf->init();
+}
+
 void NfProcessor::prepareToPlay(double sampleRate, int blockSize)
 {
     const juce::ScopedLock sl(lock);
-    keys.reset();
     if (sampleRate == rate) return;            // the engine only starts again for another sample rate, as in REAPER
     rate = sampleRate;
     nf->v_srate = rate; nf->v_samplesblock = blockSize;
@@ -91,7 +97,6 @@ void NfProcessor::processBlock(juce::AudioBuffer<float>& out, juce::MidiBuffer& 
 {
     juce::ScopedNoDenormals quietNumbers;
     const int n = out.getNumSamples();
-    keys.processNextMidiBuffer(midi, 0, n, true);
     out.clear();
     if (n <= 0 || rate <= 0 || out.getNumChannels() < 1) return;
     const juce::ScopedLock sl(lock);
@@ -128,7 +133,7 @@ void NfProcessor::step(int n, float* l, float* r)
     wishes.clear();
     if (nf->v_stg_ready != 0) owed = settleTime;
     owed -= n / rate;
-    if (nf->v_want_undo != 0.0 && nf->v_an == 0.0) { nf->v_want_undo = 0; nf->v_rq_snap = 1; }   // the REAPER version's window does this: a step for Undo
+    if (! window && nf->v_want_undo != 0.0 && nf->v_an == 0.0) { nf->v_want_undo = 0; nf->v_rq_snap = 1; }   // the window does this when it's open: a step for Undo
     nf->v_beat_position = beat;
     nf->v_samplesblock = n;
     nf->hostTime = NF_TEST ? 0.0 : juce::Time::getMillisecondCounterHiRes() * 0.001;
@@ -156,8 +161,13 @@ void NfProcessor::timerCallback()
             knobsToEngine(false);
             if (! wishes.empty()) owed = settleTime;
             finishWork(25);
+            // with its window open the instrument goes on living: lights fade, the microphone listens
+            const auto now = juce::Time::getMillisecondCounter(); const int gone = juce::jlimit(0, 100, (int) (now - lastIdle.load()));
+            if (window || nf->v_p_mic != 0) { nf->midiIn.clear(); nf->midiPos = 0; nf->v_play_state = 0; for (int left = (int) (rate * gone * 0.001); left >= 512; left -= 512) step(512, nullptr, nullptr); }
         }
     }
+    lastIdle = juce::Time::getMillisecondCounter();
+    if (helperOn) helper.tick();
     for (auto* k : knobs)
     {
         const float now = k->param->convertFrom0to1(k->param->getValue());
@@ -177,45 +187,15 @@ void NfProcessor::press(double NfEngine::* wish, double value)
     if (wishes.size() < 64) wishes.push_back({ wish, value });
 }
 
-NfProcessor::Look NfProcessor::look()
-{
-    const juce::ScopedLock sl(lock);
-    Look k;
-    k.kind = (int) nf->v_kind; k.sound = nf->v_nsnd > 0; k.note = (int) nf->v_note_n; nf->v_note_n = 0;
-    k.busy = nf->v_working != 0 || nf->v_stg_ready != 0;
-    k.pads = k.sound && (k.kind == 7 || k.kind == 8 || k.kind == 11);
-    if (k.pads) for (int i = 0; i < 16; ++i) { k.pad[i] = (int) nf->M[(long) nf->v_pdt + i * 8 + 6]; k.padReady[i] = nf->v_kit_ok != 0 || i < (int) nf->v_kp; }
-    std::string s;
-    for (int i = 0; i < 100; ++i) { const int c = (int) nf->M[(long) nf->v_nam + i]; if (c <= 0) break; s += (char) c; }
-    while (! s.empty() && ! juce::CharPointer_UTF8::isValidString(s.data(), (int) s.size())) s.pop_back();
-    k.name = juce::String::fromUTF8(s.data(), (int) s.size());
-    k.version = (k.name + juce::String(nf->v_nsnd) + "/" + juce::String(nf->M[(long) nf->v_snd + (long) (nf->v_nsnd / 3)], 9)).hashCode() & 0x7fffffff;
-    return k;
-}
-
-std::vector<float> NfProcessor::shape(int points)
-{
-    std::vector<float> v((size_t) points, 0.0f);
-    const juce::ScopedLock sl(lock);
-    const long n = (long) nf->v_nsnd, at = (long) nf->v_snd; if (n < 1) return v;
-    const long hop = juce::jmax(1L, n / points / 64); float top = 1.0e-6f;
-    for (int i = 0; i < points; ++i)
-    {
-        const long to = (long) ((juce::int64) (i + 1) * n / points);
-        for (long k = (long) ((juce::int64) i * n / points); k < to; k += hop) v[(size_t) i] = juce::jmax(v[(size_t) i], (float) std::fabs(nf->M[at + k]));
-        top = juce::jmax(top, v[(size_t) i]);
-    }
-    for (auto& x : v) x = std::sqrt(x / top);
-    return v;
-}
+const char* const NfProcessor::cantRead = "I can't read that kind of file here.";
 
 // the same steps as load_file in the REAPER version: one channel, every few samples joined above 50 kHz, 20 seconds at most
 juce::String NfProcessor::loadSound(const juce::File& f)
 {
     std::unique_ptr<juce::AudioFormatReader> in(formats.createReaderFor(f));
-    if (in == nullptr) return "I can't read that kind of file here.";
+    if (in == nullptr) return cantRead;
     const double sr = in->sampleRate; const int nc = (int) in->numChannels;
-    if (nc < 1 || sr < 4000) return "I can't read that kind of file here.";
+    if (nc < 1 || sr < 4000) return cantRead;
     const int dv = sr > 50000 ? (int) std::floor(sr / 44000) : 1;
     const long most = (long) nf->v_smax;
     const long whole = (long) (in->lengthInSamples / dv);
@@ -235,22 +215,93 @@ juce::String NfProcessor::loadSound(const juce::File& f)
         }
         i += k;
     }
-    auto nameText = f.getFileName();
-    while (nameText.getNumBytesAsUTF8() > 60) nameText = nameText.dropLastCharacters(1);      // never half a letter
-    const auto* letters = nameText.toRawUTF8();
+    const bool cut = whole > most || (double) whole / (sr / dv) > 20.5;
+    if (! stage(snd, sr / dv, f.getFileName(), cut ? f : juce::File(), (double) in->lengthInSamples / sr, { { 0.0, (double) n / (sr / dv) } }, false)) return "Still busy with the last sound. Try again in a moment.";
+    return {};
+}
 
+bool NfProcessor::stage(const std::vector<double>& snd, double soundRate, juce::String name, const juce::File& from, double all, const std::vector<std::pair<double, double>>& pieces, bool moved)
+{
+    while (name.getNumBytesAsUTF8() > 60) name = name.dropLastCharacters(1);      // never half a letter
     const juce::ScopedLock sl(lock);
-    if (nf->v_stg_ready != 0 || nf->v_an != 0) return "Still listening to the last one. Try again in a moment.";
-    std::memcpy(nf->M + (long) nf->v_stg, snd.data(), snd.size() * sizeof(double));
-    nf->v_stg_n = (double) n; nf->v_stg_sr = sr / dv;
+    begin();
+    if (nf->v_stg_ready != 0 || nf->v_an != 0) return false;
+    const size_t n = juce::jmin(snd.size(), (size_t) nf->v_smax);
+    std::memcpy(nf->M + (long) nf->v_stg, snd.data(), n * sizeof(double));
+    nf->v_stg_n = (double) n; nf->v_stg_sr = soundRate;
     nf->u_nam_keep();
-    double* name = nf->M + (long) nf->v_nam;
-    std::fill(name, name + 100, 0.0);
-    for (int i = 0; i < 60 && letters[i] != 0; ++i) name[i] = (double) (unsigned char) letters[i];
+    double* to = nf->M + (long) nf->v_nam; std::fill(to, to + 100, 0.0);
+    const auto* c = name.toRawUTF8(); for (int i = 0; i < 60 && c[i] != 0; ++i) to[i] = (double) (unsigned char) c[i];
     nf->v_stg_kept = 0;
-    nf->M[(long) nf->v_srcs] = 0; nf->M[(long) nf->v_srcs + 26] = 0;
+    // where it comes from, for the bar over a recording that is longer than what was loaded
+    double* src = nf->M + (long) nf->v_srcs; std::fill(src, src + 368, 0.0); src[26] = moved ? 1 : 0;
+    double sum = 0; for (auto& x : pieces) sum += x.second - x.first;
+    const auto path = from.getFullPathName(); const auto bytes = path.getNumBytesAsUTF8();
+    if (from != juce::File() && bytes <= 340 && all < 7200 && sum > 0 && all > sum + 0.5)
+    {
+        const int k = juce::jmin(12, (int) pieces.size()); src[0] = all; src[1] = k; src[27] = (double) bytes;
+        for (int i = 0; i < k; ++i) { src[2 + i * 2] = pieces[(size_t) i].first; src[3 + i * 2] = pieces[(size_t) i].second; }
+        for (size_t i = 0; i < bytes; ++i) src[28 + i] = (double) (unsigned char) path.toRawUTF8()[i];
+    }
     nf->v_stg_ready = 1;
-    return whole > n ? "Only the first 20 seconds were loaded." : juce::String();
+    return true;
+}
+
+// ---------- the window ----------
+void NfProcessor::windowOpen(bool on)
+{
+    const juce::ScopedLock sl(lock);
+    window = on; if (! on) return;
+    begin();
+    nf->pictures = { { 0, { 1920, 1280 } }, { 1, { 1920, 1280 } }, { 2, { 1920, 1280 } }, { 3, { 1920, 2672 } } };
+    nf->v_fl_n = 0; nf->v_grab = 0; nf->v_dn_was = 0;               // the light under the curves is painted afresh; nothing is being held
+}
+
+void NfProcessor::frame(const Mouse& m, int w, int h, std::vector<NfDraw>& out)
+{
+    const juce::ScopedLock sl(lock); juce::ScopedNoDenormals quietNumbers;
+    begin(); nf->host = this;
+    nf->v_mouse_x = m.x; nf->v_mouse_y = m.y; nf->v_mouse_cap = m.buttons; nf->v_mouse_wheel = m.wheel;
+    nf->v_gfx_w = w; nf->v_gfx_h = h; nf->v_gfx_ext_retina = 1; nf->v_gfx_mode = 0; nf->v_gfx_a = 1; nf->v_gfx_dest = -1; nf->v_gfx_x = nf->v_gfx_y = 0;
+    nf->hostTime = juce::Time::getMillisecondCounterHiRes() * 0.001;
+    knobsToEngine(false);
+    nf->list.clear(); nf->gfx(); out.swap(nf->list);
+    if (m.buttons != 0 || m.wheel != 0 || nf->v_dn_was != 0) owed = settleTime;           // whatever was turned or pressed: its tables are finished before a render
+    for (auto* k : knobs) k->engine = *nf->SL[k->number];
+}
+
+void NfProcessor::measure(const std::string& s, int size, double& w, double& h) { NfPainter::measure(s, size, w, h); }
+
+int NfProcessor::choose(const std::string& items, double x, double y)
+{
+    if (! menu) return 0;
+    lock.exit(); const int r = menu(juce::String::fromUTF8(items.data(), (int) items.size()), (int) x, (int) y); lock.enter();
+    nf->host = this; return r;
+}
+
+bool NfProcessor::openText(const std::string& name, std::vector<double>& to)
+{
+    juce::StringArray l; const auto f = NfHelper::folder().getChildFile(juce::String(name).fromLastOccurrenceOf("/", false, false)); if (! f.existsAsFile()) return false;
+    f.readLines(l); for (auto& x : l) if (x.isNotEmpty()) to.push_back(x.getDoubleValue());
+    return true;
+}
+
+// the birds that come with it, a preset, or the last sound
+bool NfProcessor::openSound(const std::string& name, std::vector<float>& to, int& channels, double& soundRate)
+{
+    const juce::String n(name); std::unique_ptr<juce::AudioFormatReader> in;
+    if (n.startsWith("K_Bird "))
+    {
+        const auto file = n.replaceCharacter(' ', '_').upToFirstOccurrenceOf("_v1", false, false) + ".ogg";
+        for (int i = 0; i < BinaryData::namedResourceListSize; ++i)
+            if (file == BinaryData::originalFilenames[i]) { int size = 0; const char* d = BinaryData::getNamedResource(BinaryData::namedResourceList[i], size); in.reset(formats.createReaderFor(std::make_unique<juce::MemoryInputStream>(d, (size_t) size, false))); }
+    }
+    else in.reset(formats.createReaderFor(NfHelper::folder().getChildFile(n.fromLastOccurrenceOf("/", false, false))));
+    if (in == nullptr || in->lengthInSamples < 1 || in->lengthInSamples > 6000000) return false;
+    channels = (int) in->numChannels; soundRate = in->sampleRate; const int k = (int) in->lengthInSamples;
+    juce::AudioBuffer<float> b(channels, k); if (! in->read(b.getArrayOfWritePointers(), channels, 0, k)) return false;
+    to.resize((size_t) (k * channels)); for (int c = 0; c < channels; ++c) for (int i = 0; i < k; ++i) to[(size_t) (i * channels + c)] = b.getSample(c, i);
+    return true;
 }
 
 void NfProcessor::getStateInformation(juce::MemoryBlock& to)
@@ -283,7 +334,7 @@ void NfProcessor::setStateInformation(const void* data, int size)
     for (auto& f : st) f = in.readFloat();
     {
         const juce::ScopedLock guard(lock);
-        if (rate <= 0) { rate = 44100; nf->v_srate = rate; nf->v_samplesblock = 512; nf->v_tempo = 120; nf->v_ts_num = nf->v_ts_denom = 4; nf->midiIn.reserve(4096); nf->init(); }
+        begin();
         for (auto& s : sl)
             for (auto* k : knobs)
                 if (k->number == s.first && std::isfinite(s.second)) *nf->SL[s.first] = juce::jlimit(k->lo, k->hi, s.second);

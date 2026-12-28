@@ -20,8 +20,13 @@ juce_add_plugin(K_Noisefinder
   PRODUCT_NAME "K_Noisefinder" COMPANY_NAME "K_" BUNDLE_ID "com.k.noisefinder"
   PLUGIN_MANUFACTURER_CODE Kkkk PLUGIN_CODE Knfd FORMATS ${NF_FORMATS}
   IS_SYNTH TRUE NEEDS_MIDI_INPUT TRUE VST3_CATEGORIES Instrument Sampler AU_MAIN_TYPE kAudioUnitType_MusicDevice
-  COPY_PLUGIN_AFTER_BUILD FALSE)
-target_sources(K_Noisefinder PRIVATE Source/Processor.cpp Source/Editor.cpp Engine/nf_base.cpp Engine/nf_engine.cpp Engine/fft.c)
+  COPY_PLUGIN_AFTER_BUILD FALSE
+  MICROPHONE_PERMISSION_ENABLED TRUE MICROPHONE_PERMISSION_TEXT "To record a sound into K_Noisefinder")
+file(GLOB NF_ART Art/*.png Art/birds/*.ogg)
+juce_add_binary_data(NfArt SOURCES ${NF_ART})      # the front, and the twelve birds
+set_target_properties(NfArt PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
+set(NF_SHELL Source/Processor.cpp Source/Editor.cpp Source/Painter.cpp Source/Helper.cpp)
+target_sources(K_Noisefinder PRIVATE ${NF_SHELL} Engine/nf_base.cpp Engine/nf_engine.cpp Engine/fft.c)
 target_include_directories(K_Noisefinder PRIVATE Engine Source)
 # plain arithmetic, no joined-up multiply and add: the numbers stay those of the REAPER version on every machine
 if(MSVC)          # needs clang (cmake -T ClangCL): the translated code uses a clang extension
@@ -35,7 +40,7 @@ endif()
 set_source_files_properties(Engine/nf_base.cpp Engine/nf_engine.cpp Engine/fft.c PROPERTIES COMPILE_OPTIONS "${NF_MATHS}")
 set_source_files_properties(Engine/fft.c PROPERTIES COMPILE_DEFINITIONS WDL_FFT_REALSIZE=8)
 target_compile_definitions(K_Noisefinder PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_REPORT_APP_USAGE=0)
-target_link_libraries(K_Noisefinder PRIVATE juce::juce_audio_utils PUBLIC juce::juce_recommended_config_flags)
+target_link_libraries(K_Noisefinder PRIVATE NfArt juce::juce_audio_utils PUBLIC juce::juce_recommended_config_flags)
 if(NOT MSVC)
   target_link_libraries(K_Noisefinder PUBLIC juce::juce_recommended_lto_flags)
 endif()
@@ -44,8 +49,8 @@ endif()
 option(NF_CHECK "build the check program" OFF)
 if(NF_CHECK)
   juce_add_console_app(nf_check PRODUCT_NAME nf_check)
-  target_sources(nf_check PRIVATE checks/nf_check.cpp Source/Processor.cpp Source/Editor.cpp Engine/nf_base.cpp Engine/nf_engine.cpp Engine/fft.c)
+  target_sources(nf_check PRIVATE checks/nf_check.cpp ${NF_SHELL} Engine/nf_base.cpp Engine/nf_engine.cpp Engine/fft.c)
   target_include_directories(nf_check PRIVATE Engine Source)
   target_compile_definitions(nf_check PRIVATE NF_TEST=1 JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
-  target_link_libraries(nf_check PRIVATE juce::juce_audio_utils juce::juce_recommended_config_flags)
+  target_link_libraries(nf_check PRIVATE NfArt juce::juce_audio_utils juce::juce_recommended_config_flags)
 endif()
