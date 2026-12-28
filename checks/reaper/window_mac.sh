@@ -1,5 +1,23 @@
 #!/bin/bash
-for i in $(seq 60); do [ -f "$NF_OUT/ready.txt" ] && break; sleep 1; done
+for i in $(seq 90); do [ -f "$NF_OUT/ready.txt" ] && break; sleep 1
+  # REAPER's first questions: search the usual plugin folders, yes; choose a sound card, no
+  [ $((i % 5)) = 4 ] && osascript -e 'tell application "System Events" to tell process "REAPER"
+    set o to ""
+    repeat with w in windows
+      set o to o & name of w & "; "
+      if exists button "No" of w then
+        if name of w contains "ortable" then
+          click button "Yes" of w
+        else
+          click button "No" of w
+        end if
+        return "answered " & name of w
+      end if
+    end repeat
+    return o
+  end tell' 2>&1
+  [ $i = 25 ] && screencapture -x "$NF_OUT/screen 0 waiting.png"; done
+[ -f "$NF_OUT/ready.txt" ] || { screencapture -x "$NF_OUT/screen 1 stuck.png"; touch "$NF_OUT/end.txt"; exit 0; }
 screencapture -x "$NF_OUT/screen 1 open.png"
 P=$(osascript -e 'tell application "System Events" to tell process "REAPER" to get {position, size, name} of every window' 2>&1); echo "windows: $P"
 XY=$(osascript -e 'tell application "System Events" to tell process "REAPER"

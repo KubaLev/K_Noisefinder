@@ -17,7 +17,7 @@ NfProcessor::NfProcessor() : AudioProcessor(BusesProperties().withOutput("Output
         const auto& s = NfEngine::sliders[i];
         if (forReaperOnly(s.number)) continue;
         const juce::ParameterID id(s.id, 1);
-        const juce::String label(s.label);
+        const juce::String label(s.number == 4 ? "Tape (%)" : s.number == 48 ? "Tape or clip" : s.label);     // shown as Tape, not Dirt. The ids stay, so songs do too
         std::unique_ptr<juce::RangedAudioParameter> p;
         if (s.choices[0] != 0)
             p.reset(new juce::AudioParameterChoice(id, label, juce::StringArray::fromTokens(s.choices, ",", ""), (int) s.standard));

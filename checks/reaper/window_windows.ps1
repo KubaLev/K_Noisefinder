@@ -10,7 +10,12 @@ public class W {
 }
 "@
 function Shot($n) { $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $p = New-Object System.Drawing.Bitmap $b.Width, $b.Height; $g = [System.Drawing.Graphics]::FromImage($p); $g.CopyFromScreen(0, 0, 0, 0, $p.Size); $p.Save("$env:NF_OUT\$n.png") }
-for ($i = 0; $i -lt 60 -and -not (Test-Path "$env:NF_OUT\ready.txt"); $i++) { Start-Sleep 1; if ($i -eq 25) { Shot "screen 0 waiting" } }
+for ($i = 0; $i -lt 60 -and -not (Test-Path "$env:NF_OUT\ready.txt"); $i++) {
+  Start-Sleep 1; if ($i -eq 25) { Shot "screen 0 waiting" }
+  if ($i % 5 -eq 4) { $q = ([W]::All() -split "`r?`n" | Where-Object { $_ -match "^\d+\|(REAPER|Portable [Ii]nstallation)\|" } | Select-Object -First 1) -split "\|"      # REAPER's first questions: search the usual plugin folders, yes; choose a sound card, no
+    if ($q.Count -ge 6) { "question: $($q[1])"; [W]::SetForegroundWindow([IntPtr][long]$q[0]) | Out-Null; Start-Sleep -Milliseconds 300; [System.Windows.Forms.SendKeys]::SendWait($(if ($q[1] -eq "REAPER") { "n" } else { "y" })) } }
+}
+if (-not (Test-Path "$env:NF_OUT\ready.txt")) { Shot "screen 1 stuck"; [W]::All(); "x" > "$env:NF_OUT\end.txt" }
 Shot "screen 1 open"; $all = [W]::All(); $all
 $w = ($all -split "`r?`n" | Where-Object { $_ -match "K_Noisefinder" } | Select-Object -First 1) -split "\|"
 if ($w.Count -ge 6) {

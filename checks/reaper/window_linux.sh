@@ -1,6 +1,8 @@
 #!/bin/bash
 # a person's way: click the big box, type the file's name, press Enter
-for i in $(seq 60); do [ -f "$NF_OUT/ready.txt" ] && break; sleep 1; done
+for i in $(seq 60); do [ -f "$NF_OUT/ready.txt" ] && break; sleep 1
+  [ $((i % 5)) = 4 ] && for q in "Portable [Ii]nstallation:Return" "^REAPER$:Tab Return"; do W=$(xdotool search --name "${q%%:*}" | tail -1); [ -n "$W" ] && { xdotool windowactivate --sync "$W"; xdotool key ${q##*:}; echo "answered $q"; }; done; done
+[ -f "$NF_OUT/ready.txt" ] || { import -window root "$NF_OUT/screen 1 stuck.png"; touch "$NF_OUT/end.txt"; exit 0; }
 import -window root "$NF_OUT/screen 1 open.png"
 W=$(xdotool search --name "K_Noisefinder" | tail -1); echo "window $W"; xdotool getwindowgeometry "$W"
 eval "$(xdotool getwindowgeometry --shell "$W")"; xdotool mousemove $((X + WIDTH / 2)) $((Y + 130)) click 1; sleep 4

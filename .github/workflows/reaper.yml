@@ -4,11 +4,13 @@ on:
   workflow_dispatch:
     inputs:
       run: { description: "The build run whose zips are tested", default: "52344299398" }
+      parts: { description: "A run of this test whose parts are used again (empty: make them)", default: "" }
       systems: { description: "linux, mac, windows", default: "linux mac windows" }
 permissions: { contents: read, actions: read }
 env: { REAPER: "https://www.reaper.fm/files/7.x/reaper786" }
 jobs:
   parts:
+    if: inputs.parts == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -36,13 +38,13 @@ jobs:
         with: { name: out-linux, path: out, if-no-files-found: ignore }
   mac:
     needs: parts
-    if: contains(inputs.systems, 'mac')
+    if: always() && contains(inputs.systems, 'mac')
     runs-on: macos-26
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { name: parts, path: parts }
+        with: { name: parts, path: parts, run-id: "${{ inputs.parts || github.run_id }}", github-token: "${{ github.token }}" }
       - uses: actions/download-artifact@v4
         with: { name: mac-apple, path: zip, run-id: "${{ inputs.run }}", github-token: "${{ github.token }}" }
       - name: Install by the note
@@ -65,14 +67,14 @@ jobs:
         with: { name: out-mac, path: out }
   windows:
     needs: parts
-    if: contains(inputs.systems, 'windows')
+    if: always() && contains(inputs.systems, 'windows')
     runs-on: windows-2022
     timeout-minutes: 45
     defaults: { run: { shell: pwsh } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { name: parts, path: "C:/nfp" }
+        with: { name: parts, path: "C:/nfp", run-id: "${{ inputs.parts || github.run_id }}", github-token: "${{ github.token }}" }
       - uses: actions/download-artifact@v4
         with: { name: windows, path: zip, run-id: "${{ inputs.run }}", github-token: "${{ github.token }}" }
       - name: Install by the note
@@ -91,14 +93,42 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: out-windows, path: "C:/nfo" }
-  results:
-    needs: [parts, mac, windows]
-    if: always()
+  results-linux:
+    needs: parts
+    if: always() && contains(inputs.systems, 'linux')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { path: all }
+        with: { name: parts, path: parts, run-id: "${{ inputs.parts || github.run_id }}", github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v4
+        with: { name: out-linux, path: out }
       - run: |
           sudo apt-get update -qq; sudo apt-get install -qq -y python3-numpy imagemagick > /dev/null; bad=0
-          for s in linux mac/vst3 mac/au windows; do d="all/out-$s"; [ -d "$d" ] || continue; echo "=== $s"; /usr/bin/python3 checks/reaper/results.py "$d" all/parts $([ "$s" = mac/au ] && echo au) || bad=1; done; exit $bad
+          for d in .; do echo "=== linux $d"; /usr/bin/python3 checks/reaper/results.py out/$d parts $([ $d = au ] && echo au) || bad=1; done; exit $bad
+  results-mac:
+    needs: mac
+    if: always() && contains(inputs.systems, 'mac')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: parts, path: parts, run-id: "${{ inputs.parts || github.run_id }}", github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v4
+        with: { name: out-mac, path: out }
+      - run: |
+          sudo apt-get update -qq; sudo apt-get install -qq -y python3-numpy imagemagick > /dev/null; bad=0
+          for d in vst3 au; do echo "=== mac $d"; /usr/bin/python3 checks/reaper/results.py out/$d parts $([ $d = au ] && echo au) || bad=1; done; exit $bad
+  results-windows:
+    needs: windows
+    if: always() && contains(inputs.systems, 'windows')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: parts, path: parts, run-id: "${{ inputs.parts || github.run_id }}", github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v4
+        with: { name: out-windows, path: out }
+      - run: |
+          sudo apt-get update -qq; sudo apt-get install -qq -y python3-numpy imagemagick > /dev/null; bad=0
+          for d in .; do echo "=== windows $d"; /usr/bin/python3 checks/reaper/results.py out/$d parts $([ $d = au ] && echo au) || bad=1; done; exit $bad

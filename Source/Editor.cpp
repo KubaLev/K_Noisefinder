@@ -8,7 +8,7 @@ namespace
     struct Place { int page, number; const char* name; };
     const char* const pageNames[] = { "Sound", "Envelope", "Filter and pitch", "Movement", "Layers and timing" };
     const Place places[] = {
-        { 0, 1, "Real to processed" }, { 0, 2, "Length" }, { 0, 3, "Tone" }, { 0, 4, "Dirt" }, { 0, 5, "Smear" }, { 0, 47, "Ambience" }, { 0, 6, "Variation" },
+        { 0, 1, "Real to processed" }, { 0, 2, "Length" }, { 0, 3, "Tone" }, { 0, 4, "Tape" }, { 0, 5, "Smear" }, { 0, 47, "Ambience" }, { 0, 6, "Variation" },
         { 0, 9, "Volume" }, { 0, 10, "Tune" }, { 0, 49, "Octave" }, { 0, 7, "Glide" }, { 0, 43, "Velocity" }, { 0, 8, "One note at a time" },
         { 1, 11, "Attack" }, { 1, 12, "Decay" }, { 1, 13, "Hold" }, { 1, 14, "Release" }, { 1, 57, "Peak" }, { 1, 15, "Attack curve" }, { 1, 16, "Decay curve" }, { 1, 17, "Release curve" },
         { 2, 25, "Filter amount" }, { 2, 18, "Filter attack" }, { 2, 19, "Filter decay" }, { 2, 20, "Filter hold" }, { 2, 21, "Filter release" }, { 2, 58, "Filter peak" }, { 2, 22, "Filter attack curve" }, { 2, 23, "Filter decay curve" }, { 2, 24, "Filter release curve" },
@@ -82,7 +82,7 @@ NfEditor::Cell::Cell(NfProcessor::Knob& k, const juce::String& name)
     slider.setTitle(whole); slider.setTooltip(whole);
     joined.reset(new juce::SliderParameterAttachment(*k.param, slider));
     const auto u = unit(whole); const int places_ = k.step >= 1 ? 0 : k.step < 0.05 ? 2 : k.hi >= 1000 ? 0 : 1;
-    slider.textFromValueFunction = [u, places_](double v) { return (places_ ? juce::String(v, places_) : juce::String(juce::roundToInt(v))) + u; };
+    slider.textFromValueFunction = [u, places_](double v) { if (std::abs(v) < 0.5 * std::pow(10.0, -places_)) v = 0; return (places_ ? juce::String(v, places_) : juce::String(juce::roundToInt(v))) + u; };
     slider.updateText();
     slider.setDoubleClickReturnValue(true, k.param->convertFrom0to1(k.param->getDefaultValue()));
     addAndMakeVisible(slider);
@@ -167,7 +167,7 @@ NfEditor::NfEditor(NfProcessor& p) : AudioProcessorEditor(p), nf(p), wave(*this)
     juce::Array<int> placed;
     auto put = [&](NfProcessor::Knob* k, int pg, const juce::String& t) { cellPage.add(pg); addChildComponent(cells.add(new Cell(*k, t))); placed.add(k->number); };
     for (auto& q : places) for (auto* k : nf.knobs) if (k->number == q.number) put(k, q.page, q.name);
-    for (auto* k : nf.knobs) if (! placed.contains(k->number) && k->number != 48) put(k, 4, k->param->getName(40));       // a knob a newer NoiseFinder brings is never lost. 48: the kind of dirt is always Tape in new sounds
+    for (auto* k : nf.knobs) if (! placed.contains(k->number) && k->number != 48) put(k, 4, k->param->getName(40));       // a knob a newer NoiseFinder brings is never lost. 48: the kind of tape is always Tape in new sounds
     keyboard.setAvailableRange(36, 96); keyboard.setOctaveForMiddleC(4);
     keyboard.setColour(juce::MidiKeyboardComponent::keyDownOverlayColourId, juce::Colour(0xff8c8c92)); keyboard.setColour(juce::MidiKeyboardComponent::mouseOverKeyOverlayColourId, juce::Colour(0x408c8c92));
     kinds.setTextWhenNothingSelected("Sound type");

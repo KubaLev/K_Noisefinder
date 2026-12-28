@@ -3,6 +3,7 @@ import sys, os, struct, glob, base64, subprocess, numpy as np
 O, P = sys.argv[1:3]; bad = 0
 for f in sorted(glob.glob(f"{O}/*.png")):                             # small pictures, readable from the run's log
     j = subprocess.run(["convert", f, "-resize", "1000x1000>", "-quality", "55", "jpg:-"], capture_output=True).stdout; print("PICTURE", os.path.basename(f).replace(" ", "_"), base64.b64encode(j).decode())
+if not os.path.exists(f"{O}/log.txt"): sys.exit("WRONG: REAPER never ran the test")
 print(open(f"{O}/log.txt", errors="replace").read())
 def wav(f):
     d = open(f, "rb").read(); i = 12
