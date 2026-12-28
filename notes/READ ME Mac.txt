@@ -8,7 +8,7 @@ INSTALL
 2. macOS stops it once, because it isn't registered with Apple. Click Done, open
    System Settings > Privacy & Security, scroll down and click Open Anyway.
    (macOS 14 or older: right-click the installer and choose Open.)
-3. Follow the installer, then look for K_Noisefinder under instruments (maker: K_).
+3. Follow the installer, then look for K_Noisefinder under instruments (maker: Slavic Uncle).
 
 VST3 and Audio Unit, for Intel and Apple silicon Macs with macOS 11 or newer.
 

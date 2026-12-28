@@ -17,7 +17,7 @@ if(APPLE)
   list(APPEND NF_FORMATS AU)
 endif()
 juce_add_plugin(K_Noisefinder
-  PRODUCT_NAME "K_Noisefinder" COMPANY_NAME "K_" BUNDLE_ID "com.k.noisefinder"
+  PRODUCT_NAME "K_Noisefinder" COMPANY_NAME "Slavic Uncle" BUNDLE_ID "com.k.noisefinder"
   PLUGIN_MANUFACTURER_CODE Kkkk PLUGIN_CODE Knfd FORMATS ${NF_FORMATS}
   IS_SYNTH TRUE NEEDS_MIDI_INPUT TRUE VST3_CATEGORIES Instrument Sampler AU_MAIN_TYPE kAudioUnitType_MusicDevice
   COPY_PLUGIN_AFTER_BUILD FALSE

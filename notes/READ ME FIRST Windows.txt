@@ -16,7 +16,7 @@ INSTALL (about a minute)
    Press Continue when Windows asks for permission. If the VST3 folder isn't there,
    make it.
 5. Open your music program, scan for new plugins, and look for K_Noisefinder under
-   instruments (maker: K_).
+   instruments (maker: Slavic Uncle).
 
 It needs 64-bit Windows 10 or 11 and a music program that opens VST3 plugins, such as
 Ableton Live, FL Studio, Cubase, Studio One or REAPER. If Windows 11 still refuses it,

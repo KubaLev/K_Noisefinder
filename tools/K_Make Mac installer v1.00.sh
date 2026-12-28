@@ -15,7 +15,7 @@ cat > "$T/res/welcome.html" <<'H'
 <html><body style="font-family:-apple-system,sans-serif;font-size:13px"><p>This installs K_Noisefinder, an instrument for your music program (VST3 and Audio Unit).</p><p>Close your music program first.</p></body></html>
 H
 cat > "$T/res/done.html" <<'H'
-<html><body style="font-family:-apple-system,sans-serif;font-size:13px"><p>K_Noisefinder is installed.</p><p>Open your music program and look for <b>K_Noisefinder</b> under instruments (maker: K_). If it's missing, scan for new plugins or restart the Mac.</p></body></html>
+<html><body style="font-family:-apple-system,sans-serif;font-size:13px"><p>K_Noisefinder is installed.</p><p>Open your music program and look for <b>K_Noisefinder</b> under instruments (maker: Slavic Uncle). If it's missing, scan for new plugins or restart the Mac.</p></body></html>
 H
 cat > "$T/d.xml" <<'X'
 <?xml version="1.0" encoding="utf-8"?>
