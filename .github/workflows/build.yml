@@ -81,6 +81,7 @@ jobs:
       - name: Its window, presets and finding noises, used on a Mac
         run: |
           python3 checks/window_use.py build/nf_check_artefacts/Release/nf_check same/s3.wav used mac
+          python3 checks/update_note.py build/nf_check_artefacts/Release/nf_check upd online; cp upd/note.png used/note.png
           for f in used/*.png; do sips -Z 1000 -s format jpeg -s formatOptions 60 "$f" --out /tmp/p.jpg > /dev/null; echo "PICTURE $(basename "$f" .png) $(base64 -i /tmp/p.jpg | tr -d '\n')"; done
       - uses: actions/upload-artifact@v7      # the finished zip as it is, for the page of this run
         if: matrix.chip == 'apple'
@@ -133,6 +134,8 @@ jobs:
         run: |
           cd same; C=../build/nf_check_artefacts/Release/nf_check.exe; "$C" ../checks/hard_use.txt hard.raw | grep -E "idle|junk|load"
           printf 'rate 48000\nload s3.mp3\nidle 4000\n' > t.txt; "$C" t.txt t.raw | grep -E "idle|load" | tee t.log; grep -q "sound 1" t.log
+      - name: The note about new versions
+        run: python checks/update_note.py build/nf_check_artefacts/Release/nf_check.exe upd online
       - uses: actions/upload-artifact@v7
         with: { path: "K_Noisefinder for Windows.zip", archive: false }
       - uses: actions/upload-artifact@v4

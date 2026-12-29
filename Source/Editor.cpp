@@ -31,7 +31,7 @@ private:
     juce::String text; std::function<void(bool, juce::String)> done; bool asks; juce::TextButton yes, no { "Cancel" };
 };
 
-NfEditor::NfEditor(NfProcessor& q) : AudioProcessorEditor(q), juce::Thread("K_Noisefinder window"), p(q)
+NfEditor::NfEditor(NfProcessor& q) : AudioProcessorEditor(q), juce::Thread("K_Noisefinder window"), p(q), updates("K_Noisefinder", NF_VERSION, NfHelper::folder())
 {
     look.setColour(juce::PopupMenu::backgroundColourId, juce::Colour(0xff161616)); look.setColour(juce::PopupMenu::textColourId, juce::Colour(0xffededed));
     look.setColour(juce::PopupMenu::highlightedBackgroundColourId, juce::Colour(0xff3a3f45)); look.setColour(juce::PopupMenu::highlightedTextColourId, juce::Colours::white);
@@ -48,6 +48,8 @@ NfEditor::NfEditor(NfProcessor& q) : AudioProcessorEditor(q), juce::Thread("K_No
     };
     p.menu = [this](const juce::String& t, int x, int y) { return menu(t, x, y); };
     p.windowOpen(true);
+    updates.changed = [me] { juce::MessageManager::callAsync([me] { if (me != nullptr) me->repaint(); }); };
+    updates.look();
     startThread();
 }
 
@@ -66,6 +68,42 @@ void NfEditor::paint(juce::Graphics& g)
     juce::Image im; { const juce::ScopedLock sl(small); im = shown; }
     if (! im.isValid()) { g.fillAll(juce::Colour(0xff121212)); return; }
     g.drawImage(im, getLocalBounds().toFloat());
+    if (updates.news()) { const auto k = (float) getWidth() / 960; g.setColour(juce::Colour(0xff9ba3ab)); g.setFont(juce::FontOptions(12.0f * k)); g.drawText("New version available", place(true).withTrimmedLeft(4 * k), juce::Justification::centredLeft, false); }
+}
+
+// a short menu of our own, beside the engine's
+void NfEditor::choose(const juce::StringArray& lines, bool ticked, juce::Point<float> at, std::function<void(int)> then)
+{
+   #if NF_TEST
+    lastMenu = (ticked ? "!" : "") + lines.joinIntoString("|"); if (! answers.empty()) { const int a = answers.front(); answers.pop_front(); then(a); return; }
+   #endif
+    juce::PopupMenu m; for (int i = 0; i < lines.size(); ++i) m.addItem(i + 1, lines[i], true, ticked);
+    m.setLookAndFeel(&look); const auto s = localPointToGlobal(at.roundToInt()); juce::Component::SafePointer<NfEditor> me(this);
+    m.showMenuAsync(juce::PopupMenu::Options().withTargetScreenArea({ s.x, s.y, 1, 1 }).withDeletionCheck(*this), [me, then](int r) { if (me != nullptr) then(r); });
+}
+
+bool NfEditor::corner(const juce::MouseEvent& e)
+{
+    if (updates.news() && place(true).contains(e.position))
+        choose({ "Open the download page", "Don't look for new versions" }, false, place(true).getBottomLeft(), [this](int r)
+        {
+            if (r == 2) { updates.setOn(false); repaint(); }
+            if (r != 1) return;
+           #if NF_TEST
+            opened = NfUpdates::page;
+           #else
+            juce::URL(NfUpdates::page).launchInDefaultBrowser();
+           #endif
+        });
+    else if (place(false).contains(e.position))
+        choose({ "Look for new versions" }, updates.on(), place(false).getBottomLeft(), [this](int r) { if (r == 1) { updates.setOn(! updates.on()); repaint(); } });
+    else return false;
+    return cornerHeld = true;
+}
+
+void NfEditor::mouseMove(const juce::MouseEvent& e)
+{
+    setMouseCursor(place(false).contains(e.position) || (updates.news() && place(true).contains(e.position)) ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor); mouse(e, false);
 }
 
 void NfEditor::send(NfProcessor::Mouse m)

@@ -29,5 +29,8 @@ PLAY
 4. The mod wheel goes from the real recording to the processed one.
 Your recording is saved inside the song.
 
+Once a day it looks online for a newer version. Click the plugin's name to switch that
+off. Nothing else goes online.
+
 TAKE IT OUT AGAIN
 Delete K_Noisefinder.vst3 from C:\Program Files\Common Files\VST3.

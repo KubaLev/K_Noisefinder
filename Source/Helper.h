@@ -1,5 +1,5 @@
 // What the REAPER version's helper script does: presets, the last sound, the microphone, and finding noises on this computer.
-// Everything it writes lies in one folder of its own. Files it looks through are only read, and nothing leaves the computer.
+// Everything it writes lies in one folder of its own. Files it looks through are only read, and none of it leaves the computer.
 #pragma once
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <atomic>

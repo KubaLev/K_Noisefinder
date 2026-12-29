@@ -1,0 +1,3 @@
+# only for the checks: a number that is always newer, looked up over the real internet
+K_Tape 9.0.1
+K_Noisefinder 9.0.0

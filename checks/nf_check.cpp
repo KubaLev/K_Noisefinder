@@ -55,6 +55,7 @@ int main(int argc, char** argv)
         else if (w == "wheel") { float x, y, n; s >> x >> y >> n; const float k = (float) ed->getWidth() / 960; auto src = juce::Desktop::getInstance().getMainMouseSource(); const juce::Point<float> at(x * k, y * k); juce::MouseWheelDetails d; d.deltaX = 0; d.deltaY = n; d.isReversed = d.isSmooth = d.isInertial = false; ed->mouseWheelMove(juce::MouseEvent(src, at, {}, 0, 0, 0, 0, 0, ed.get(), ed.get(), juce::Time(), at, juce::Time(), 1, false), d); wait(120); }
         else if (w == "answer") { int n; s >> n; ed->answers.push_back(n); }
         else if (w == "menu") std::cout << "menu: " << ed->lastMenu << "\n";
+        else if (w == "news") std::cout << "news: menu " << ed->lastMenu << ", opened " << ed->opened << "\n";
         else if (w == "drop") { std::string f; std::getline(s, f); ed->filesDropped(juce::StringArray(juce::File::getCurrentWorkingDirectory().getChildFile(juce::String(f.substr(1))).getFullPathName()), 1, 1); wait(200); }
         else if (w == "wait") { int ms; s >> ms; wait(ms); }
         else if (w == "say") { std::cout << "window: "; for (auto* c : ed->getChildren()) if (! dynamic_cast<juce::ResizableCornerComponent*>(c)) std::cout << "[box] "; std::cout << "note " << p->engine().v_note_n << ", slowest picture " << ed->slowest.load() << " ms, engine held " << p->frameSum / juce::jmax(1, p->frames) << " ms, at most " << p->frameMost << ", drawings " << p->frames << "\n"; ed->slowest = 0; p->frames = 0; p->frameSum = p->frameMost = 0; }

@@ -18,7 +18,10 @@ look for one. Choose what it becomes under Instruments or Drum pads, and play.
 "Mega surprise me" makes another sound from the same recording.
 
 Your recording is saved inside your song. Presets are kept in
-Library/Application Support/K_Noisefinder in your home folder. Nothing is sent anywhere.
+Library/Application Support/K_Noisefinder in your home folder.
+
+Once a day it looks online for a newer version. Click the plugin's name to switch that
+off. Nothing else goes online.
 
 REMOVE
 In Finder choose Go > Go to Folder, type /Library/Audio/Plug-Ins, and delete
