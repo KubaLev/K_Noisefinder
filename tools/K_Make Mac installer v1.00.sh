@@ -12,7 +12,7 @@ one() {      # one <bundle> <its folder on the Mac> <name>
 one K_Noisefinder.vst3 "/Library/Audio/Plug-Ins/VST3" vst3
 one K_Noisefinder.component "/Library/Audio/Plug-Ins/Components" au
 cat > "$T/res/welcome.html" <<'H'
-<html><body style="font-family:-apple-system,sans-serif;font-size:13px"><p>This installs K_Noisefinder, an instrument for your music program (VST3 and Audio Unit).</p><p>Close your music program first.</p></body></html>
+<html><body style="font-family:-apple-system,sans-serif;font-size:13px"><p>This installs K_Noisefinder, an instrument for your music program (VST3 and Audio Unit).</p></body></html>
 H
 cat > "$T/res/done.html" <<'H'
 <html><body style="font-family:-apple-system,sans-serif;font-size:13px"><p>K_Noisefinder is installed.</p><p>Open your music program and look for <b>K_Noisefinder</b> under instruments (maker: Slavic Uncle). If it's missing, scan for new plugins or restart the Mac.</p></body></html>

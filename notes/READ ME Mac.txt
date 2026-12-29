@@ -4,7 +4,7 @@ An instrument that turns any recording (a voice note, a door, a bird) into somet
 you can play: a bass, keys, a pad, a flute, a drum kit and more.
 
 INSTALL
-1. Close your music program and double-click "Install K_Noisefinder".
+1. Double-click "Install K_Noisefinder".
 2. macOS stops it once, because it isn't registered with Apple. Click Done, open
    System Settings > Privacy & Security, scroll down and click Open Anyway.
    (macOS 14 or older: right-click the installer and choose Open.)

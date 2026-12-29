@@ -3,19 +3,18 @@ K_NOISEFINDER FOR WINDOWS
 It turns any recording (a voice note, a door, a bird) into something you can play:
 a bass, keys, a pad, a flute, a drum kit and more.
 
-INSTALL (about a minute)
-1. Close your music program.
-2. Right-click the zip you downloaded and choose Properties. If there is an "Unblock"
+INSTALL
+1. Right-click the zip you downloaded and choose Properties. If there is an "Unblock"
    box at the bottom, tick it and press OK. (Windows marks downloads from makers it
    doesn't know.)
-3. Right-click the zip again and choose Extract All.
-4. Copy the whole folder "K_Noisefinder.vst3" into:
+2. Right-click the zip again and choose Extract All.
+3. Copy the whole folder "K_Noisefinder.vst3" into:
 
    C:\Program Files\Common Files\VST3
 
    Press Continue when Windows asks for permission. If the VST3 folder isn't there,
    make it.
-5. Open your music program, scan for new plugins, and look for K_Noisefinder under
+4. Open your music program, scan for new plugins, and look for K_Noisefinder under
    instruments (maker: Slavic Uncle).
 
 It needs 64-bit Windows 10 or 11 and a music program that opens VST3 plugins, such as
