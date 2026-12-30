@@ -71,6 +71,7 @@ private:
     void step(int n, float* l, float* r);                           // one block of the engine; the lock is held
     void finishWork(double mostMilliseconds);                       // the lock is held
     void outside();                                                 // 20 times a second: what was turned from outside, one after the other
+    bool rollsOrLoads() const { return soundTodo > 0 || kindTodo >= 0 || pressTodo > 0 || pressing > 0 || loadingOne || kindWaits; }
     bool quiet() const;                                             // the lock is held: nothing is being loaded or worked out
     juce::String loadedName() const;                                // the lock is held
     void openBird(int);                                             // the lock is held
@@ -83,6 +84,7 @@ private:
     double owed = 0; bool fresh = false, wasRendering = false;
     std::atomic<juce::uint32> lastBlock { 0 }, lastIdle { 0 }; std::atomic<bool> window { false };
 public:
+    bool allDone() { const juce::ScopedLock sl(lock); return started && ! rollsOrLoads() && still > 6; }      // for the checks: nothing that was asked for from outside is still on its way
     bool helperOn = ! NF_TEST;                                      // the checks switch it on where they want it
 private:
     std::unique_ptr<NfEngine> nf;

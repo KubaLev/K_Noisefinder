@@ -87,6 +87,7 @@ int main(int argc, char** argv)
         else if (w == "save") { std::string f; s >> f; juce::MemoryBlock m; p->getStateInformation(m); auto o = juce::File::getCurrentWorkingDirectory().getChildFile(juce::String(f)); o.replaceWithData(m.getData(), m.getSize()); }
         else if (w == "offline") { int on = 1; s >> on; p->setNonRealtime(on != 0); }
         else if (w == "open") { std::string f; s >> f; juce::MemoryBlock m; juce::File::getCurrentWorkingDirectory().getChildFile(juce::String(f)).loadFileAsData(m); p->setStateInformation(m.getData(), (int) m.getSize()); }
+        else if (w == "settle") { juce::AudioBuffer<float> b(2, 512); const auto a = juce::Time::getMillisecondCounter(); wait(150); while (! p->allDone() && juce::Time::getMillisecondCounter() - a < 90000) { for (int i = 0; i < 6; ++i) { p->processBlock(b, midi); midi.clear(); } wait(10); } wait(150); std::cout << "settled after " << (int) (juce::Time::getMillisecondCounter() - a) << " ms\n"; }
         else if (w == "seed") { unsigned z; s >> z; p->engine().seed(z); }
         else if (w == "turned") juce::MessageManager::getInstance()->runDispatchLoopUntil(120);      // the timer shows what the engine turned
         else if (w == "show") { std::string f; s >> f; std::ofstream o(f, std::ios::binary); o.write((const char*) p->engine().M, 8L * p->engine().memN); std::string v; while (s >> v) if (auto* q = p->engine().find(v.c_str())) std::cout << "show " << v << " " << juce::String(*q, 12) << "\n"; }

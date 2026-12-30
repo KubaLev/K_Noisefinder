@@ -10,12 +10,15 @@ def film(n, secs, seed, sr=22050):
         for t in range(min(sr // 2, len(x) - a)): x[a + t] += [r.gauss(0, .3) * math.exp(-t / sr * q), .5 * math.sin(6.283 * f * t / sr) * min(1, t / 800, (sr // 2 - t) / 800), r.gauss(0, .15)][i % 3]
     w = wave.open(n, "wb"); w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr); w.writeframes(struct.pack("<%dh" % len(x), *[int(max(-1, min(1, v)) * 32767) for v in x])); w.close()
 long, short = D + "/WhatsApp Video 1.wav", D + "/voice memo é.wav"; film(long, 45, 1); film(short, 8, 2)
+slow = []
 def run(name, orders, home=None):                     # what the four read at every "list"
+    orders = sum([[o, "settle"] if o.startswith("audio ") and int(o[6:]) >= 3000 else [o] for o in orders], [])      # a slow computer gets the time it needs
     d = D + "/" + (home or name); os.makedirs(d + "/own/finder", exist_ok=True)
     open(d + "/own/finder/recordings.txt", "w", encoding="utf-8").write("".join("%.2f\t1,1.000,0.5;2,3.000,0.5;3,5.0,0.4;\t%s\n" % (l, p) for p, l in ((long, 45), (short, 8), (D + "/gone.wav", 9))))
     open(d + "/" + name + ".txt", "w", encoding="utf-8").write("\n".join(orders) + "\n")
     q = subprocess.run([C, name + ".txt", name + ".raw"], cwd=d, env=dict(os.environ, K_NOISEFINDER_FOLDER=d + "/own", HOME=d), capture_output=True, text=True, encoding="utf-8", timeout=280)
     L = [dict(y.split(" = ", 1) for y in l[8:].split(" | ") if " = " in y) | {"end": l.split(" | ")[-1]} for l in q.stdout.split("\n") if l.startswith("list:")]
+    slow.extend(int(l.split()[2]) for l in q.stdout.split("\n") if l.startswith("settled"))
     return q.returncode, L, [float(l.split()[-1]) for l in q.stdout.split("\n") if l.startswith("audio:")], sorted(l for l in q.stdout.split("\n") if l.startswith("p_"))      # and where the knobs stood at the end
 A = "audio 3000"; S = ["rate 48000", "helper", A]; N = ["midi 0 144 60 100", "audio 900", "midi 0 128 60 0"]; bad = []
 def want(what, ok): print("ok   " if ok else "WRONG", what); bad.append(what) if not ok else None
@@ -45,4 +48,6 @@ want("Back is the sound of the one before", len(R["last"][3]) >= 30 and V("last2
 print("     loudest:", *["%.3f" % R[k][2][1] for k in new])
 names = "Kick,Snare,Bass,Mallet,Keys,Lead,Hi-hats,16-pad drum kit,Strings,Riser,Crash cymbals,Pad,808,Choir,Organ,Flute,Drone,Downer".split(",")
 want("every sound type", [x["Sound type"] for g in range(3) for x in L["types%d" % g]] == names and all(x["Surprise"] == "Ready" and x["end"].startswith("kind %d " % (g * 6 + i + 1)) for g in range(3) for i, x in enumerate(L["types%d" % g])))
-print("OUTSIDE:", "all right" if not bad else "WRONG: " + ", ".join(bad)); sys.exit(bool(bad))
+if bad:
+    for k, x in L.items(): print("    ", k, R[k][0], ["%.3f" % v for v in R[k][2]], *[" | ".join(v for n, v in l.items() if n not in ("About",)) for l in x], sep="\n       ")
+print("     longest wait after the usual one: %.1f s" % (max(slow) / 1000)); print("OUTSIDE:", "all right" if not bad else "WRONG: " + ", ".join(bad)); sys.exit(bool(bad))
