@@ -25,7 +25,7 @@ J = {"scan": ["helper", "wait 1500", "list"], "first": S + ["list"] + N, "still"
   "kits": S + ["outside x_sound 13", "outside x_kind 8", "outside x_press 2", "audio 9000", "list", "outside x_press 1", "audio 4000", "list", "outside x_press 3", "audio 4000", "list"],
   "window": S + ["window 960 640", "outside x_sound 3", "wait 5000", "list", "drop " + short, "wait 4000", "list", "close"],
   "songs": ["rate 48000", "save empty.bin", "helper", A, "outside x_sound 13", "outside x_kind 3", "audio 6000", "save one.bin", "outside x_sound 6", A, "list", "open one.bin", A, "list", "outside x_sound 14", "outside x_press 2", "turned", "open one.bin", "audio 5000", "list", "open empty.bin", A, "list"],
-  "last": S + ["outside x_sound 5", "outside x_kind 3", "audio 5000"] + N + ["audio 5000", "list"]}
+  "last": S + ["outside x_sound 5", "outside x_kind 3", "audio 5000"] + N + ["knob p_vol -36", "audio 5000"] + N + ["audio 5000", "list"]}
 for g in range(3): J["types%d" % g] = S + sum([["outside x_kind %d" % k, "audio 5000", "list"] for k in range(1 + g * 6, 7 + g * 6)], [])
 with ThreadPoolExecutor(int(os.environ.get("JOBS", "4"))) as p: R = dict(zip(J, p.map(lambda k: run(k, J[k]), J)))
 R["last2"] = run("last2", ["rate 48000", "seed 5", "helper", A, "list"] + N + ["outside x_press 3", "audio 4000", "list"] + N, "last")
@@ -40,7 +40,8 @@ want("drum pads, surprises and back", all(is_(x, "13. WhatsApp Video 1, 0:45", "
 want("the window sees it, and what the window loads shows outside", L["window"][0]["Sound"] == "3. Bird: Canary" and L["window"][1]["Sound"] == "0. As loaded: voice memo é.wav")
 s = L["songs"]; want("a song opens with its own sound", s[0]["Sound"] == "6. Bird: Crow" and is_(s[1], "0. As loaded: WhatsApp Video 1", "Bass")); want("also with a wish still on its way", is_(s[2], "0. As loaded: WhatsApp Video 1", "Bass")); want("one saved empty stays empty", s[3]["Sound"] == "0. Nothing loaded")
 new = ("last2", "next1", "next2", "next3"); want("each new one opens with the recording and type of the one before", all(is_(L[k][0], "0. As loaded: Crane", "Bass") for k in new))
-want("but with another sound every time, that plays", len({tuple(R[k][3]) for k in new}) == 4 and all(R[k][2][1] > .01 for k in new)); want("Back is the sound of the one before", len(R["last"][3]) >= 30 and R["last2"][3] == R["last"][3] and is_(L["last2"][1], "0. As loaded: Crane", "Bass"))
+want("but with another sound every time, that plays", len({tuple(R[k][3]) for k in new}) == 4 and all(R[k][2][1] > .01 for k in new)); V = lambda k: [l for l in R[k][3] if not l.startswith("p_vol")]; want("at its normal volume, however low the last one was", "p_vol -36 -36" in R["last"][3] and all("p_vol 0 0" in R[k][3] for k in new))
+want("Back is the sound of the one before", len(R["last"][3]) >= 30 and V("last2") == V("last") and is_(L["last2"][1], "0. As loaded: Crane", "Bass"))
 print("     loudest:", *["%.3f" % R[k][2][1] for k in new])
 names = "Kick,Snare,Bass,Mallet,Keys,Lead,Hi-hats,16-pad drum kit,Strings,Riser,Crash cymbals,Pad,808,Choir,Organ,Flute,Drone,Downer".split(",")
 want("every sound type", [x["Sound type"] for g in range(3) for x in L["types%d" % g]] == names and all(x["Surprise"] == "Ready" and x["end"].startswith("kind %d " % (g * 6 + i + 1)) for g in range(3) for i, x in enumerate(L["types%d" % g])))

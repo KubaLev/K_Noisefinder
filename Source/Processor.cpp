@@ -259,6 +259,7 @@ void NfProcessor::outside()
     int file = 0, showSound = -1, showKind = -1; bool ready = false;
     {
         const juce::ScopedTryLock tl(lock);
+        if (tl.isLocked() && ! started) nf->v_lt_tried = 1;          // the window doesn't load the last sound by itself: that's done here, once
         if (! tl.isLocked() || rate <= 0) return;                    // the host hasn't started it: a plugin that is only being looked at loads nothing
         auto& n = *nf;
         if (! started && ++since > 10)                               // new and empty: the last sound, or else a bird, with the window closed too
@@ -267,7 +268,8 @@ void NfProcessor::outside()
             if (n.v_booted == 0 && n.v_nsnd <= 0 && n.v_stg_ready == 0 && n.v_rec_on == 0 && n.v_p_mic == 0 && soundTodo <= 0 && ! helper.loading())
             {
                 startLoads = true; n.host = this;
-                if (n.v_lt_tried == 0) { n.v_lt_tried = 1; n.u_last_load(); }
+                n.u_last_load();
+                if (n.v_stg_ready != 0) n.M[(long) n.v_kval + 8] = 0; // at its normal volume: turned right down in the last song, it would open all but silent here
                 if (n.v_stg_ready == 0) openBird(10);
             }
         }
