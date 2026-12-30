@@ -1,0 +1,49 @@
+# Installs the finished zips of an earlier build on every Mac and Windows GitHub has, older ones and Windows on ARM too, and uses the plugin in other
+# programs than REAPER: Steinberg's own checker, pluginval, Spotify's pedalboard and DawDreamer, each of them three times. By hand only.
+name: Everywhere
+on:
+  workflow_dispatch:
+    inputs:
+      run: { description: "The build run whose zips are tested", required: true }
+permissions: { contents: read, actions: read }
+jobs:
+  use:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel, macos-26, macos-26-intel, windows-2022, windows-2025, windows-11-arm]
+    runs-on: "${{ matrix.os }}"
+    timeout-minutes: 60
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", architecture: "${{ startsWith(matrix.os, 'windows') && 'x64' || '' }}" }
+      - uses: actions/download-artifact@v4
+        with: { name: "${{ startsWith(matrix.os, 'windows') && 'windows' || 'mac-apple' }}", path: zip, run-id: "${{ inputs.run }}", github-token: "${{ github.token }}" }
+      - name: Install by the note
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then
+            sw_vers; ditto -x -k zip/*.zip d; sudo installer -pkg "d/K_Noisefinder for Mac/Install K_Noisefinder.pkg" -target /; killall -9 AudioComponentRegistrar || true
+            { echo "V=/Library/Audio/Plug-Ins/VST3/K_Noisefinder.vst3"; echo "AU=/Library/Audio/Plug-Ins/Components/K_Noisefinder.component"; } >> "$GITHUB_ENV"
+          else
+            cmd //c ver; pwsh -c 'Expand-Archive (Get-Item zip/*.zip) d; New-Item -ItemType Directory -Force "C:\Program Files\Common Files\VST3" | Out-Null; Copy-Item -Recurse "d\K_Noisefinder for Windows\K_Noisefinder.vst3" "C:\Program Files\Common Files\VST3"'
+            echo "V=C:/Program Files/Common Files/VST3/K_Noisefinder.vst3" >> "$GITHUB_ENV"
+          fi
+          python -m pip -q install pedalboard mido numpy; python -m pip -q install dawdreamer || echo "no DawDreamer for this one"
+      - name: Steinberg's checker
+        run: |
+          git clone -q --depth 1 --recurse-submodules --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git sdk
+          sed -i.b -E 's/^( *)smtg_add_subdirectories\(\)/add_subdirectory(validator)/' sdk/public.sdk/samples/vst-hosting/CMakeLists.txt
+          A=(); [ "$RUNNER_OS" = Windows ] && A=(-A x64); [ "$RUNNER_OS" = macOS ] && A=(-G Xcode)
+          cmake -S sdk -B sb "${A[@]}" -DSMTG_ENABLE_VSTGUI_SUPPORT=OFF -DSMTG_ENABLE_VST3_PLUGIN_EXAMPLES=OFF > sb.log 2>&1 || tail -20 sb.log
+          cmake --build sb --config Release --target validator > sb2.log 2>&1 || tail -20 sb2.log
+          X=$(find sb -type f \( -name validator -o -name validator.exe \) | head -1); "$X" -e "$V" > val.txt 2>&1 || R=1; grep -aE "ERROR|Result|XXXX" val.txt; exit ${R:-0}
+      - name: Three rounds in pedalboard, DawDreamer and pluginval
+        run: |
+          bad=0; [ "$RUNNER_OS" = macOS ] && O="macOS pluginval.app/Contents/MacOS/pluginval" || O="Windows pluginval.exe"
+          curl -sSL -o pv.zip "https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_${O%% *}.zip"; 7z x -y pv.zip > /dev/null || unzip -q pv.zip; chmod +x "${O#* }"
+          for r in 1 2 3; do echo "=== round $r"
+            for p in "$V" $AU; do python checks/hosts/pedalboard_host.py "$p" || bad=1; ./"${O#* }" --strictness-level 10 --timeout-ms 240000 --validate-in-process --validate "$p" > pv.txt 2>&1 || { bad=1; tail -20 pv.txt; }; grep -a "SUCCESS\|FAIL" pv.txt; done
+            python -c "import dawdreamer" 2>/dev/null && { python checks/hosts/dawdreamer_host.py "$V" || bad=1; }
+          done; exit $bad
