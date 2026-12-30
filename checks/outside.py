@@ -16,7 +16,7 @@ def run(name, orders, home=None):                     # what the four read at ev
     open(d + "/" + name + ".txt", "w", encoding="utf-8").write("\n".join(orders) + "\n")
     q = subprocess.run([C, name + ".txt", name + ".raw"], cwd=d, env=dict(os.environ, K_NOISEFINDER_FOLDER=d + "/own", HOME=d), capture_output=True, text=True, encoding="utf-8", timeout=280)
     L = [dict(y.split(" = ", 1) for y in l[8:].split(" | ") if " = " in y) | {"end": l.split(" | ")[-1]} for l in q.stdout.split("\n") if l.startswith("list:")]
-    return q.returncode, L, [float(l.split()[-1]) for l in q.stdout.split("\n") if l.startswith("audio:")]
+    return q.returncode, L, [float(l.split()[-1]) for l in q.stdout.split("\n") if l.startswith("audio:")], sorted(l for l in q.stdout.split("\n") if l.startswith("p_"))      # and where the knobs stood at the end
 A = "audio 3000"; S = ["rate 48000", "helper", A]; N = ["midi 0 144 60 100", "audio 900", "midi 0 128 60 0"]; bad = []
 def want(what, ok): print("ok   " if ok else "WRONG", what); bad.append(what) if not ok else None
 def is_(l, s, t, p="Ready"): return l["Sound"] == s and l["Sound type"] == t and l["Surprise"] == p
@@ -28,7 +28,9 @@ J = {"scan": ["helper", "wait 1500", "list"], "first": S + ["list"] + N, "still"
   "last": S + ["outside x_sound 5", "outside x_kind 3", "audio 5000"] + N + ["audio 5000", "list"]}
 for g in range(3): J["types%d" % g] = S + sum([["outside x_kind %d" % k, "audio 5000", "list"] for k in range(1 + g * 6, 7 + g * 6)], [])
 with ThreadPoolExecutor(int(os.environ.get("JOBS", "4"))) as p: R = dict(zip(J, p.map(lambda k: run(k, J[k]), J)))
-R["last2"] = run("last2", S + ["list"], "last")
+R["last2"] = run("last2", ["rate 48000", "seed 5", "helper", A, "list"] + N + ["outside x_press 3", "audio 4000", "list"] + N, "last")
+E = lambda k, s, *w: run(k, ["rate 48000", "seed %d" % s, *w, "helper", "audio 5000", "list"] + N + ["audio 3000"], "last")
+for k, s, w in (("next1", 6, ()), ("next2", 7, ()), ("next3", 8, ("window 960 640",))): R[k] = E(k, s, *w)
 want("nothing crashed", all(r[0] == 0 for r in R.values())); L = {k: r[1] for k, r in R.items()}
 want("only being looked at: nothing loads", L["scan"][0]["Sound"] == "0. Nothing loaded"); want("not more than 64 parameters", int(L["scan"][0]["end"].split()[-1]) <= 63)      # and the host's own Bypass
 want("a new one opens with a bird, and plays", L["first"][0]["Sound"] == "0. As loaded: Robin" and R["first"][2][-1] > .01); want("also when the host sends no audio", L["still"][0]["Sound"] == "0. As loaded: Robin")
@@ -37,7 +39,9 @@ want("a found recording by a part of its name", is_(c[2], "14. voice memo é, 0:
 want("drum pads, surprises and back", all(is_(x, "13. WhatsApp Video 1, 0:45", "16-pad drum kit") for x in L["kits"][:2]) and L["kits"][2]["Surprise"] == "Ready")
 want("the window sees it, and what the window loads shows outside", L["window"][0]["Sound"] == "3. Bird: Canary" and L["window"][1]["Sound"] == "0. As loaded: voice memo é.wav")
 s = L["songs"]; want("a song opens with its own sound", s[0]["Sound"] == "6. Bird: Crow" and is_(s[1], "0. As loaded: WhatsApp Video 1", "Bass")); want("also with a wish still on its way", is_(s[2], "0. As loaded: WhatsApp Video 1", "Bass")); want("one saved empty stays empty", s[3]["Sound"] == "0. Nothing loaded")
-want("the next new one opens with the last sound", is_(L["last2"][0], "0. As loaded: Crane", "Bass"))
+new = ("last2", "next1", "next2", "next3"); want("each new one opens with the recording and type of the one before", all(is_(L[k][0], "0. As loaded: Crane", "Bass") for k in new))
+want("but with another sound every time, that plays", len({tuple(R[k][3]) for k in new}) == 4 and all(R[k][2][1] > .01 for k in new)); want("Back is the sound of the one before", len(R["last"][3]) >= 30 and R["last2"][3] == R["last"][3] and is_(L["last2"][1], "0. As loaded: Crane", "Bass"))
+print("     loudest:", *["%.3f" % R[k][2][1] for k in new])
 names = "Kick,Snare,Bass,Mallet,Keys,Lead,Hi-hats,16-pad drum kit,Strings,Riser,Crash cymbals,Pad,808,Choir,Organ,Flute,Drone,Downer".split(",")
 want("every sound type", [x["Sound type"] for g in range(3) for x in L["types%d" % g]] == names and all(x["Surprise"] == "Ready" and x["end"].startswith("kind %d " % (g * 6 + i + 1)) for g in range(3) for i, x in enumerate(L["types%d" % g])))
 print("OUTSIDE:", "all right" if not bad else "WRONG: " + ", ".join(bad)); sys.exit(bool(bad))
