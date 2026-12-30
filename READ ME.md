@@ -2,7 +2,7 @@
 
 The sound and the window are never typed by hand here: `tools/K_JSFX to C v1.02.py` turns the REAPER plugin's own code, its @gfx window too, into `Engine/nf_engine.*`; before that `tools/K_Plugin words v1.00.py` changes the few sentences that talk about REAPER. Change the .jsfx, never those two files.
 
-**A newer NoiseFinder:** `bash "K_Make plugin v1.02.sh" "<K_NoiseFinder vX.jsfx>" "<folder with .wav recordings>"` (Linux). It translates, builds the VST3, compares it with the original in REAPER's own published compiler (WDL eel2), and runs pluginval. Every "wrong" must be 0 and the last line SUCCESS.
+**A newer NoiseFinder:** `bash "K_Make plugin v1.03.sh" "<K_NoiseFinder vX.jsfx>" "<folder with .wav recordings>"` (Linux). It translates, builds the VST3, compares it with the original in REAPER's own published compiler (WDL eel2), and runs pluginval. Every "wrong" must be 0 and the last line SUCCESS.
 
 **Nobody's own sounds go into a public build**: no presets, samples, recordings or learned likes. Everybody makes their own.
 
@@ -11,6 +11,7 @@ The sound and the window are never typed by hand here: `tools/K_JSFX to C v1.02.
 - `Engine/nf_base.*`: memory, random numbers, fft and REAPER's small print. `Engine/fft.*`, `eel_fft.h`: from Cockos' WDL (free licence, keep the notice).
 - `Source/`: `Processor` the plugin around the engine; `Editor` the window and its menus, on a thread of its own; `Painter` paints the list of drawings the engine's window code writes down; `Helper` what the REAPER version's Lua script does: presets, the last sound, the microphone, finding noises. `Art/`: the front's pictures and twelve CC0 birds.
 - What people make goes in `~/Library/Application Support/K_Noisefinder` (Windows: `%APPDATA%\K_Noisefinder`), in the same small text files as the REAPER version.
+- **Four parameters outside the window** (30 December 2026): Sound (0 what is loaded, 1 to 12 the birds, then the recordings under Find noises), Sound type, Surprise (goes back to Ready when it's done) and About. They stand only in the host's own list, so that anything that can turn a plugin's parameters, an AI tool too, can choose a sound in any DAW. `NfProcessor::outside()` does one thing after the other. They act only when turned, never when a song opens; none reaches the search or the microphone, and there's no AI and no connection in the plugin. A new, empty instance opens with the last sound, or the robin the first time, also with its window closed. Keep the parameters to 64 at most: above that Ableton Live shows none by itself. `checks/outside.py` tests it, and `reaper.yml` turns them in REAPER.
 - `checks/`: the comparisons. `compare_pads.py`: pad envelopes, pad lengths, kits from before v1.41 and the mod wheel. `compare_plugin.py` drives the plugin's own code: loading, knobs, notes, the song's time, saving, reopening. `window_use.py` presses the window's buttons and looks at what happens.
 
 REAPER's small print that mattered (each one was a real difference until it was copied):

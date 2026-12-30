@@ -14,6 +14,10 @@ public:
     ~NfHelper() override;
 
     static juce::File folder();                                     // where presets and lists are kept
+    juce::StringArray names() const;                                // the recordings under Find noises
+    bool load(int k);                                               // loads one of them, 1 is the first; false if its file has gone
+    bool loading() const { return taking; }
+    void forget() { ++turns; }                                      // another song state came: what is on its way doesn't go in any more
     void tick();                                                    // 20 times a second, on the message thread
     void open(const juce::File&);                                   // a file somebody chose or dropped: any kind, any length
 
@@ -27,7 +31,7 @@ private:
     struct Found { juce::String path; double len = 0, v = 0; std::vector<Row> rows; };
     struct Known { juce::String id; double len = 0; std::vector<Row> rows; };
     struct Waiting { juce::String path, id, dir; juce::int64 changed = 0; bool downloads = false; int tier = 4, turn = 0; };
-    struct Want { bool on = false, any = false; juce::String path; std::vector<Row> rows; double from = -1, wide = 20; int tries = 1; };
+    struct Want { bool on = false, any = false; juce::String path; std::vector<Row> rows; double from = -1, wide = 20; int tries = 1, turn = 0; };
 
     void run() override;
     void ask(int what, int k);
@@ -61,6 +65,8 @@ private:
     juce::AudioFormatManager formats;
     double kept = 0, lastDone = 0, learntDone = 0; juce::uint32 learntAt = 0;
 
+    std::atomic<int> turns { 1 };
+    std::atomic<bool> taking { false };                             // from the wish until the sound is with the engine
     juce::CriticalSection state;                                    // everything down to `stop`
     std::vector<Found> finds;
     juce::StringArray outs;

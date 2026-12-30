@@ -47,6 +47,13 @@ public:
 
     struct Knob { int number; juce::RangedAudioParameter* param; double step, lo, hi; std::atomic<float> seen { 0.0f }; std::atomic<double> engine { 0.0 }; };
     juce::OwnedArray<Knob> knobs;
+
+    // Four parameters that are not in the window, only in the host's own list: whatever turns the host's parameters can choose a sound with them.
+    // They do something only when they are turned, never when a song opens, and none of them reaches the search or the microphone.
+    static constexpr int birds = 12, places = 36;                   // Sound: 0 what is loaded, 1 to 12 the birds, then the recordings under Find noises
+    static juce::String birdName(int);
+    juce::RangedAudioParameter *outSound = nullptr, *outKind = nullptr, *outPress = nullptr, *outAbout = nullptr;
+    juce::String soundText(int) const;
    #if NF_TEST
     NfEngine& engine() { return *nf; }
     int frames = 0; double frameSum = 0, frameMost = 0;               // how long the engine is held up by its window, in ms
@@ -63,6 +70,15 @@ private:
     void knobsToEngine(bool all);
     void step(int n, float* l, float* r);                           // one block of the engine; the lock is held
     void finishWork(double mostMilliseconds);                       // the lock is held
+    void outside();                                                 // 20 times a second: what was turned from outside, one after the other
+    bool quiet() const;                                             // the lock is held: nothing is being loaded or worked out
+    juce::String loadedName() const;                                // the lock is held
+    void openBird(int);                                             // the lock is held
+    void showOutside(juce::RangedAudioParameter*, int);             // sets one of the four without anything happening
+    std::atomic<int> soundSeen { 0 }, kindSeen { 0 }, pressSeen { 0 };                   // as last shown or acted on
+    std::atomic<int> soundTodo { 0 }, kindTodo { -1 }, pressTodo { 0 }, pressing { 0 }, still { 0 }, since { 0 };
+    std::atomic<bool> kindWaits { false }, loadingOne { false }, started { false }, startLoads { false }; juce::String chosen;
+    juce::CriticalSection namesLock; juce::String nowLoaded; juce::StringArray foundNames;
     static constexpr double settleTime = 12;                        // seconds of engine time: the slowest sound type (drum pads) needs 8.5
     double owed = 0; bool fresh = false, wasRendering = false;
     std::atomic<juce::uint32> lastBlock { 0 }, lastIdle { 0 }; std::atomic<bool> window { false };

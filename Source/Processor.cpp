@@ -10,6 +10,15 @@ namespace
     double tidy(double v, double step) { return step > 0 ? std::round(v / step) * step : v; }
 }
 
+// A whole number that tells the host how many places it has. Not in an AU: there the host would read the names only once, when the plugin opens,
+// and never see the recordings that are found later.
+struct Places : juce::AudioParameterInt
+{
+    using AudioParameterInt::AudioParameterInt;
+    bool isDiscrete() const override { return juce::PluginHostType::getPluginLoadedAs() != juce::AudioProcessor::wrapperType_AudioUnit; }
+    int getNumSteps() const override { return isDiscrete() ? getRange().getLength() + 1 : juce::AudioProcessor::getDefaultNumParameterSteps(); }
+};
+
 NfProcessor::NfProcessor() : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)), nf(new NfEngine)
 {
     formats.registerBasicFormats();
@@ -35,6 +44,17 @@ NfProcessor::NfProcessor() : AudioProcessor(BusesProperties().withOutput("Output
         addParameter(p.release());
     }
     wishes.reserve(64);
+    // The four outside the window. Together with the others there are never more than 64: Ableton Live shows no parameters by itself when there are more
+    auto add = [this](juce::RangedAudioParameter* p) { addParameter(p); return p; };
+    outSound = add(new Places(juce::ParameterID("x_sound", 2), "Sound", 0, places, 0, juce::AudioParameterIntAttributes()
+        .withStringFromValueFunction([this](int v, int most) { return soundText(v).substring(0, juce::jmax(1, most)); })
+        .withValueFromStringFunction([this](const juce::String& t) { const auto s = t.trim(); if (s.isNotEmpty() && s.containsOnly("0123456789.")) return juce::jlimit(0, places, s.getIntValue()); for (int i = 1; i <= places && s.isNotEmpty(); ++i) if (soundText(i).containsIgnoreCase(s)) return i; return 0; })));
+    juce::StringArray kinds; for (int i = 0; i < NfEngine::kindCount; ++i) kinds.add(NfEngine::kindNames[i]);
+    outKind = add(new juce::AudioParameterChoice(juce::ParameterID("x_kind", 2), "Sound type", kinds, 0));
+    outPress = add(new juce::AudioParameterChoice(juce::ParameterID("x_press", 2), "Surprise", { "Ready", "Surprise me", "Mega surprise me", "Back" }, 0));
+    outAbout = add(new Places(juce::ParameterID("x_about", 2), "About", 0, 1, 0, juce::AudioParameterIntAttributes()
+        .withStringFromValueFunction([](int, int most) { return juce::String("Choose Sound, then Sound type. Surprise makes a new version and reads Ready when it is done. Then play notes.").substring(0, juce::jmax(1, most)); })));
+    jassert(getParameters().size() <= 64);
    #if NF_TEST
     nf->seed(0x4141f00d);      // the check needs the same random numbers on both sides
    #endif
@@ -167,7 +187,7 @@ void NfProcessor::timerCallback()
         }
     }
     lastIdle = juce::Time::getMillisecondCounter();
-    if (helperOn) helper.tick();
+    if (helperOn) { helper.tick(); outside(); }
     for (auto* k : knobs)
     {
         const float now = k->param->convertFrom0to1(k->param->getValue());
@@ -179,6 +199,115 @@ void NfProcessor::timerCallback()
         float was = now;                        // shown and known: if somebody turns it straight back, that counts as a change
         k->seen.compare_exchange_strong(was, k->param->convertFrom0to1(k->param->getValue()));
     }
+}
+
+// ---------- the four parameters outside the window ----------
+juce::String NfProcessor::birdName(int k)
+{
+    static const char* const n[] = { "Barn owl", "Blackbird", "Canary", "Chaffinch", "Crane", "Crow", "Cuckoo", "Great tit", "Kookaburra", "Nightjar", "Robin", "Woodpecker" };
+    return n[juce::jlimit(0, birds - 1, k)];
+}
+
+// every line starts with its number, so that the number and the name both find it
+juce::String NfProcessor::soundText(int v) const
+{
+    const juce::ScopedLock sl(namesLock);
+    if (v <= 0) return nowLoaded.isEmpty() ? "0. Nothing loaded" : "0. As loaded: " + nowLoaded;
+    if (v <= birds) return juce::String(v) + ". Bird: " + birdName(v - 1);
+    const int k = v - birds - 1; return juce::String(v) + ". " + (k < foundNames.size() ? foundNames[k] : juce::String("(empty)"));
+}
+
+static int whole(const juce::RangedAudioParameter* p) { return juce::roundToInt(p->convertFrom0to1(p->getValue())); }
+
+void NfProcessor::showOutside(juce::RangedAudioParameter* p, int v)
+{
+    if (whole(p) == v) return;
+    p->beginChangeGesture(); p->setValueNotifyingHost(p->convertTo0to1((float) v)); p->endChangeGesture();
+}
+
+juce::String NfProcessor::loadedName() const
+{
+    if (nf->v_nsnd <= 0) return {};
+    std::string s; const double* m = nf->M + (long) nf->v_nam; for (int i = 0; i < 60 && m[i] > 0; ++i) s += (char) (int) m[i];
+    return s.empty() ? juce::String("a recording") : juce::String::fromUTF8(s.data(), (int) s.size());
+}
+
+bool NfProcessor::quiet() const
+{
+    const auto& n = *nf; const int k = juce::roundToInt(n.v_kind); const bool kit = k == 7 || k == 8 || k == 11;
+    return wishes.empty() && n.v_stg_ready == 0 && n.v_an == 0 && n.v_after_an == 0
+        && (kit ? n.v_kit_ok != 0 || n.v_nsnd <= 0 : n.v_bst <= 0 && n.v_lv_new == 0 && n.v_lv_st <= 0)       // drum pads have no loudness of their own to work out
+        && n.v_rq_kind == 0 && n.v_rq_sur == 0 && n.v_rq_mega == 0 && n.v_rq_back == 0;
+}
+
+void NfProcessor::openBird(int k)
+{
+    std::vector<float> s; int ch = 0; double r = 0;
+    if (! openSound(("K_Bird " + birdName(k) + " v1.00.wav").toStdString(), s, ch, r) || ch < 1) return;
+    std::vector<double> m(s.size() / (size_t) ch, 0.0); for (size_t i = 0; i < m.size(); ++i) { for (int c = 0; c < ch; ++c) m[i] += (double) s[i * (size_t) ch + (size_t) c]; m[i] /= ch; }
+    stage(m, r, birdName(k), {}, (double) m.size() / r, {}, false);
+}
+
+// One thing after the other, each once the one before has settled: the sound, its type, a surprise. The host's list then shows how it stands.
+void NfProcessor::outside()
+{
+    if (const int s = whole(outSound); s != soundSeen) { soundSeen = s; soundTodo = s; }
+    if (const int k = whole(outKind); k != kindSeen) { kindSeen = k; kindTodo = k; }
+    if (const int q = whole(outPress); q != pressSeen) { pressSeen = q; if (q > 0) pressTodo = q; }
+    showOutside(outAbout, 0);
+    auto found = helper.names();
+    int file = 0, showSound = -1, showKind = -1; bool ready = false;
+    {
+        const juce::ScopedTryLock tl(lock);
+        if (! tl.isLocked() || rate <= 0) return;                    // the host hasn't started it: a plugin that is only being looked at loads nothing
+        auto& n = *nf;
+        if (! started && ++since > 10)                               // new and empty: the last sound, or else a bird, with the window closed too
+        {
+            started = true;
+            if (n.v_booted == 0 && n.v_nsnd <= 0 && n.v_stg_ready == 0 && n.v_rec_on == 0 && n.v_p_mic == 0 && soundTodo <= 0 && ! helper.loading())
+            {
+                startLoads = true; n.host = this;
+                if (n.v_lt_tried == 0) { n.v_lt_tried = 1; n.u_last_load(); }
+                if (n.v_stg_ready == 0) openBird(10);
+            }
+        }
+        const bool now = quiet() && ! helper.loading(); still = now ? still + 1 : 0;
+        if (now) startLoads = false;
+        if (now && still > 4)
+        {
+            if (loadingOne) { loadingOne = false; const auto l = loadedName(); if (l.isEmpty() || (chosen.isNotEmpty() && ! chosen.startsWith(l))) showSound = 0; else chosen = l; }
+            else if (pressing > 0) { if (pressing < 3) n.v_le_p = n.v_le_s = n.v_le_c = 0; pressing = 0; ready = pressTodo == 0; }      // not heard by anybody yet: no verdict to learn from
+            kindWaits = false;
+            if (soundTodo > 0)
+            {
+                const int s = soundTodo.exchange(0);
+                if (s <= birds) { openBird(s - 1); chosen = birdName(s - 1); loadingOne = true; }
+                else { file = s - birds; chosen = file <= found.size() ? found[file - 1] : juce::String(); loadingOne = true; }
+                still = 0;
+            }
+            else if (n.v_nsnd > 0 && kindTodo >= 0)
+            {
+                const int k = kindTodo.exchange(-1);
+                if (k != juce::roundToInt(n.v_kind)) { wishes.push_back({ &NfEngine::v_rq_kind, (double) k + 1 }); kindWaits = true; still = 0; }
+            }
+            else if (n.v_nsnd > 0 && pressTodo > 0)
+            {
+                pressing = pressTodo.exchange(0); n.v_le_p = n.v_le_s = n.v_le_c = 0; n.v_lt_c = n.v_srate * 1.5;
+                wishes.push_back({ pressing == 1 ? &NfEngine::v_rq_sur : pressing == 2 ? &NfEngine::v_rq_mega : &NfEngine::v_rq_back, 1.0 }); still = 0;
+            }
+            else
+            {
+                if (soundSeen > 0 && ! loadingOne && loadedName() != chosen) showSound = 0;       // something else was loaded in the window
+                if (juce::roundToInt(n.v_kind) != kindSeen) showKind = juce::roundToInt(n.v_kind);
+            }
+        }
+        const auto l = loadedName(); const juce::ScopedLock sn(namesLock); nowLoaded = l; foundNames.swapWith(found);
+    }
+    if (file > 0 && ! helper.load(file)) { loadingOne = false; showSound = 0; }                  // its lock comes before the engine's, so not in there
+    // only if nobody has turned it again meanwhile
+    if (showSound >= 0 && soundTodo == 0 && whole(outSound) == soundSeen) { showOutside(outSound, showSound); soundSeen = showSound; }
+    if (showKind >= 0 && kindTodo < 0 && whole(outKind) == kindSeen) { showOutside(outKind, showKind); kindSeen = showKind; }
+    if (ready && whole(outPress) == pressSeen) { showOutside(outPress, 0); pressSeen = 0; }
 }
 
 void NfProcessor::press(double NfEngine::* wish, double value)
@@ -341,7 +470,9 @@ void NfProcessor::setStateInformation(const void* data, int size)
     for (auto& f : st) f = in.readFloat();
     {
         const juce::ScopedLock guard(lock);
-        begin();
+        begin(); started = true; helper.forget();                    // the song's own sound, whatever was on its way
+        if (startLoads.exchange(false) || loadingOne) nf->v_stg_ready = 0;
+        soundTodo = 0; kindTodo = -1; pressTodo = 0; pressing = 0; loadingOne = false; still = 0;
         for (auto& s : sl)
             for (auto* k : knobs)
                 if (k->number == s.first && std::isfinite(s.second)) *nf->SL[s.first] = juce::jlimit(k->lo, k->hi, s.second);
@@ -354,6 +485,8 @@ void NfProcessor::setStateInformation(const void* data, int size)
         k->param->setValueNotifyingHost(k->param->convertTo0to1((float) k->engine.load()));
         k->seen = k->param->convertFrom0to1(k->param->getValue());
     }
+    int kind; { const juce::ScopedLock guard(lock); kind = juce::jlimit(0, NfEngine::kindCount - 1, juce::roundToInt(nf->v_kind)); }
+    showOutside(outSound, 0); soundSeen = 0; showOutside(outKind, kind); kindSeen = kind; showOutside(outPress, 0); pressSeen = 0; showOutside(outAbout, 0);
 }
 
 juce::AudioProcessorEditor* NfProcessor::createEditor() { return new NfEditor(*this); }

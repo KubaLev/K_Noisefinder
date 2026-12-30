@@ -19,6 +19,8 @@ def bands(x): s = np.abs(np.fft.rfft(x.mean(0))) ** 2; e = np.geomspace(60, 1600
 if os.path.exists(f"{O}/user before.wav") and os.path.exists(f"{O}/user after.wav"):
     a, b = wav(f"{O}/user before.wav"), wav(f"{O}/user after.wav"); u = under(a, b); print("the friend's way: peak %.3f, after opening the song again: difference %.0f dB under the sound, level %+.2f dB" % (abs(a).max(), u, 20 * np.log10(rms(b) / rms(a)))); bad += abs(a).max() < .003 or abs(b).max() < .003      # which sound comes out is left to chance, some sway
 else: print("WRONG: no renders of the friend's way"); bad += 1
+H = [abs(wav(f)).max() if os.path.exists(f := f"{O}/outside {k}.wav") else 0 for k in (1, 2)]; T = open(f"{O}/log.txt", errors="replace").read(); w = min(H) < .003 or "OUTSIDE WRONG" in T or T.count("OUTSIDE ok") != 5; bad += w
+print("WRONG" if w else "same ", "turned from outside: peaks %.3f and %.3f" % tuple(H))
 if len(sys.argv) > 3: sys.exit(bool(bad))                             # the AU: only the friend's way
 LOOSE = (9, 12, 14, 17)                                               # these sway by chance on purpose, so their level and colour count
 for k in [*range(19), "18 again"]:

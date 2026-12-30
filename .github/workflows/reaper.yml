@@ -32,7 +32,7 @@ jobs:
           export NF_OUT=$PWD/out NF_PARTS=$PWD/parts DISPLAY=:7; Xvfb :7 -screen 0 1600x1000x24 & sleep 2; DISPLAY=:7 openbox & sleep 1
           timeout 600 $R/reaper -nosplash -newinst $PWD/checks/reaper/in_reaper.lua > out/reaper.txt 2>&1 & P=$!
           (sleep 20; import -window root "$NF_OUT/screen 0 start.png") & bash checks/reaper/window_linux.sh || true
-          for i in $(seq 400); do [ -f out/end.txt ] && break; kill -0 $P 2>/dev/null || break; sleep 1; done; import -window root "out/screen 5 end.png" || true; tail -20 out/reaper.txt
+          for i in $(seq 520); do [ -f out/end.txt ] && break; kill -0 $P 2>/dev/null || break; sleep 1; done; import -window root "out/screen 5 end.png" || true; tail -20 out/reaper.txt
       - uses: actions/upload-artifact@v4
         with: { name: parts, path: parts }
       - uses: actions/upload-artifact@v4
@@ -61,7 +61,7 @@ jobs:
             export NF_OUT=$PWD/out/$K; mkdir -p "$NF_OUT"; [ $K = au ] && export NF_ADD="AUi: K_Noisefinder"
             touch "$NF_OUT/reaper.txt"; open -n --env NF_OUT="$NF_OUT" --env NF_PARTS="$NF_PARTS" --env NF_ADD="${NF_ADD:-VST3i: K_Noisefinder}" --stdout "$NF_OUT/reaper.txt" --stderr "$NF_OUT/reaper.txt" "$PWD/app/REAPER.app" --args -nosplash -newinst "$PWD/checks/reaper/in_reaper.lua"; sleep 3; P=$(pgrep -x REAPER | tail -1); echo "REAPER is process $P"
             (sleep 20; screencapture -x "$NF_OUT/screen 0 start.png") & bash checks/reaper/window_mac.sh || true
-            for i in $(seq 400); do [ -f "$NF_OUT/end.txt" ] && break; kill -0 $P 2>/dev/null || break; sleep 1; done; screencapture -x "$NF_OUT/screen 5 end.png"; sleep 4; kill $P 2>/dev/null || true; tail -20 "$NF_OUT/reaper.txt"
+            for i in $(seq 520); do [ -f "$NF_OUT/end.txt" ] && break; kill -0 $P 2>/dev/null || break; sleep 1; done; screencapture -x "$NF_OUT/screen 5 end.png"; sleep 4; kill $P 2>/dev/null || true; tail -20 "$NF_OUT/reaper.txt"
           done; ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -iE "reaper|noise" || true
       - uses: actions/upload-artifact@v4
         if: always()
@@ -89,7 +89,7 @@ jobs:
           $e = @("C:\reaper\reaper.exe", "C:\Program Files\REAPER (x64)\reaper.exe", "C:\Program Files\REAPER\reaper.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1; "using $e"; if ($e -like "C:\reaper*") { New-Item -Force C:\reaper\reaper.ini | Out-Null }
           $p = Start-Process -PassThru $e -ArgumentList "-nosplash -newinst `"$PWD\checks\reaper\in_reaper.lua`""
           try { . ./checks/reaper/window_windows.ps1 } catch { "clicking: $_" }
-          for ($i = 0; $i -lt 400 -and -not (Test-Path C:\nfo\end.txt) -and -not $p.HasExited; $i++) { Start-Sleep 1 }; Shot "screen 5 end"; Start-Sleep 4; "REAPER closed: $($p.HasExited) $($p.ExitCode)"; if (-not $p.HasExited) { $p.Kill() }
+          for ($i = 0; $i -lt 520 -and -not (Test-Path C:\nfo\end.txt) -and -not $p.HasExited; $i++) { Start-Sleep 1 }; Shot "screen 5 end"; Start-Sleep 4; "REAPER closed: $($p.HasExited) $($p.ExitCode)"; if (-not $p.HasExited) { $p.Kill() }
           Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Application Error' } -MaxEvents 3 -ErrorAction SilentlyContinue | Format-List Message; exit 0
       - uses: actions/upload-artifact@v4
         if: always()

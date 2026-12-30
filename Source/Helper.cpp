@@ -172,6 +172,22 @@ void NfHelper::ask(int what, int k)
     startThread(juce::Thread::Priority::low); notify();
 }
 
+juce::StringArray NfHelper::names() const
+{
+    juce::StringArray o; const juce::ScopedLock sl(state);
+    for (auto& x : finds) o.add(juce::File(x.path).getFileNameWithoutExtension() + ", " + juce::String((int) x.len / 60) + ":" + juce::String((int) x.len % 60).paddedLeft('0', 2));
+    return o;
+}
+
+bool NfHelper::load(int k)
+{
+    {
+        const juce::ScopedLock sl(state); if (k < 1 || k > (int) finds.size() || ! juce::File(finds[(size_t) k - 1].path).existsAsFile()) return false;
+        want = Want(); want.on = true; want.path = finds[(size_t) k - 1].path; want.rows = finds[(size_t) k - 1].rows; want.turn = turns; taking = true;
+    }
+    startThread(juce::Thread::Priority::low); notify(); return true;
+}
+
 void NfHelper::open(const juce::File& f)
 {
     const auto wrong = p.loadSound(f);
@@ -576,7 +592,7 @@ void NfHelper::give(Want w)                                          // the whol
     for (double v : o) peak = juce::jmax(peak, std::abs(v));
     if (o.size() < 480 || peak < 0.0001) { again(w, w.from >= 0 ? "That part of the recording is silent:" : "There's no sound there any more:"); return; }
     if (peak < 0.5) for (auto& v : o) v *= 0.5 / peak;               // quiet recordings come up
-    for (int i = 0; i < 200 && ! threadShouldExit(); ++i) { if (p.stage(o, fullRate, f.getFileNameWithoutExtension(), f, len, ps, w.from >= 0)) return; wait(50); }
+    for (int i = 0; i < 200 && ! threadShouldExit(); ++i) { if (w.turn != 0 && w.turn != turns) return; if (p.stage(o, fullRate, f.getFileNameWithoutExtension(), f, len, ps, w.from >= 0)) return; wait(50); }
 }
 
 void NfHelper::run()
@@ -585,7 +601,7 @@ void NfHelper::run()
     {
         Want w; decltype(last) l; int now;
         { const juce::ScopedLock sl(state); if (want.on) { w = want; want = Want(); } else if (last.on) { l = last; } now = phase; }
-        if (w.on) { give(w); continue; }
+        if (w.on) { give(w); const juce::ScopedLock sl(state); taking = want.on && want.turn != 0; continue; }
         if (l.on)
         {
             const auto dir = folder(); const bool ok = (l.same || putWav(dir.getChildFile("last.wav"), l.sound, l.rate)) && put(dir.getChildFile("last.txt"), numbers(l.settings));
