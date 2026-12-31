@@ -3,6 +3,8 @@ import sys, os, numpy as np, time
 from pedalboard import load_plugin
 from mido import Message
 P=os.path.expanduser(sys.argv[1] if len(sys.argv)>1 else "~/.vst3/K_Noisefinder.vst3"); bad=[]
+I=os.path.join(P,"Contents","x86_64-win",os.path.basename(P))
+if os.name=="nt" and os.path.isfile(I): P=I                # on Windows JUCE's programs open the file inside the folder
 AU=P.rstrip("/").endswith(".component")                     # JUCE doesn't tell an AU that it's being rendered, so there it gets its time like in a song that's just been opened
 def want(w,ok,x=""): print("ok   " if ok else "WRONG",w,x); ok or bad.append(w)
 N=[Message("note_on",note=60,velocity=100,time=.2),Message("note_off",note=60,time=.7),Message("note_on",note=67,velocity=100,time=1),Message("note_off",note=67,time=1.5)]
