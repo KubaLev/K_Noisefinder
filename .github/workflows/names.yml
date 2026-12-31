@@ -1,0 +1,30 @@
+# The drum pads' names on REAPER's piano roll: which way of saying "read them again" does REAPER listen to? By hand only.
+name: Names in REAPER
+on:
+  workflow_dispatch:
+    inputs:
+      ways: { description: "which ways are tried", default: "0 1 2 3 4 5 6 7" }
+permissions: { contents: read }
+jobs:
+  names:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build with every way inside
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -qq -y clang lld xvfb xdotool imagemagick openbox libasound2-dev libxrandr-dev libxinerama-dev libxcursor-dev libxext-dev libxi-dev libfreetype-dev libfontconfig1-dev libgl-dev libgtk-3-0t64 > /dev/null
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_MODULE_LINKER_FLAGS=-fuse-ld=lld -DCMAKE_SHARED_LINKER_FLAGS=-fuse-ld=lld -DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=lld > /dev/null
+          python3 checks/reaper/names_ways.py "$(find build -name juce_audio_plugin_client_VST3.cpp | head -1)"
+          cmake --build build -j4 --target K_Noisefinder_VST3 | tail -3; mkdir -p ~/.vst3; cp -r build/K_Noisefinder_artefacts/Release/VST3/K_Noisefinder.vst3 ~/.vst3/
+      - name: REAPER
+        run: |
+          curl -sSfL -o r.tar.xz https://www.reaper.fm/files/7.x/reaper786_linux_x86_64.tar.xz && tar xf r.tar.xz; export DISPLAY=:7; Xvfb :7 -screen 0 1600x1000x24 & sleep 2; DISPLAY=:7 openbox & sleep 1; export DISPLAY=:7
+          for w in ${{ inputs.ways }}; do
+            export NF_OUT=$PWD/out$w NF_TELL=$w; mkdir -p "$NF_OUT"; export NF_NAMELOG="$NF_OUT/asked.txt"; rm -rf R$w; cp -r reaper_linux_x86_64/REAPER R$w; touch R$w/reaper.ini
+            timeout 200 R$w/reaper -nosplash -newinst "$PWD/checks/reaper/names.lua" > "$NF_OUT/r.txt" 2>&1 & P=$!
+            for i in $(seq 190); do [ -f "$NF_OUT/end.txt" ] && break; kill -0 $P 2>/dev/null || break; sleep 1
+              [ $((i % 5)) = 4 ] && [ $i -lt 30 ] && for q in "Portable [Ii]nstallation:Return" "^REAPER$:Tab Return"; do W=$(xdotool search --name "${q%%:*}" | tail -1); [ -n "$W" ] && { xdotool windowactivate --sync "$W"; xdotool key ${q##*:}; } || true; done; done
+            sleep 3; kill $P 2>/dev/null || true; echo "=== way $w"; cat "$NF_OUT/log.txt"; echo "asked: $(wc -l < "$NF_OUT/asked.txt")"; uniq -c "$NF_OUT/asked.txt" | head -60
+            for f in "$NF_OUT"/*.png; do echo "PICTURE way${w}_$(basename "$f" | tr ' ' _) $(convert "$f" -resize '1100x1100>' -quality 55 jpg:- | base64 -w0)"; done
+          done
