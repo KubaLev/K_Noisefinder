@@ -36,7 +36,7 @@ top = [float(x.split()[1]) for x in l]; check(len(top) == 4 and top[1] > 0.003 a
 # a state asked for before the host has started it: only the knobs, and it still opens with a sound of its own
 l = run("early", ["knob p_tone 30", "save e.bin", "rate 48000", "helper", "open e.bin", "audio 3000", "list"], "e"); check(l and "sound 0 " not in l[0] and "Nothing" not in l[0], "a state from before the start", l)
 # the drum pads' names, for the piano roll: another kit, other names; a sound without pads has none; a song opened again has them
-l = run("names", ["rate 48000", "helper", "load one.wav", "audio 3000"] + sum([[f"press kind {k}", "audio 4000", "pads"] for k in (12, 20, 3)], []) + ["press kind 21", "audio 4000", "save n.bin", "open n.bin", "audio 1500", "pads"], "n")
+l = run("names", ["rate 48000", "helper", "load one.wav", "audio 3000"] + sum([[f"press kind {k}", "audio 4000", "settle", "pads"] for k in (12, 20, 3)], []) + ["press kind 21", "audio 4000", "settle", "save n.bin", "open n.bin", "audio 1500", "settle", "pads"], "n")
 check(len(l) == 4 and all(x in l[0] for x in ("36=Splash;", "41=Vintage crash;", "47=China;", "51=Crash ride;")) and "36=Punchy kick;" in l[1] and l[2].strip() == "pads:" and "37=Tight snare;" in l[3] and "52=" not in l[0], "names of the drum pads", l)
 # how long the first moment of a song takes, for each kind of table
 l = run("first", sum([["rate 48000"] if k == 0 else [] for k in range(1)], []) + ["helper", "load one.wav", "audio 3000"] + sum([[f"press kind {k}", "audio 2500", f"save k{k}.bin"] for k in (1, 8, 13)], []), "f")

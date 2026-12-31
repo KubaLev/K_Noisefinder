@@ -31,4 +31,5 @@ s = s.replace(a, '        nfNote ("?"); if (nfHush()) return kResultFalse;\n' + 
 a = "tresult PLUGIN_API getProgramListInfo (Steinberg::int32 listIndex, Vst::ProgramListInfo& info) override\n    {\n"; assert s.count(a) >= 1
 s = s.replace(a, a + '        nfNote ("L");\n')
 a = "            info.programListId  = getProgramListCount() > 0\n                                ? static_cast<Vst::ProgramListID> (programParamID)"; assert s.count(a) == 1
-s = s.replace(a, '            nfNote ("U");\n' + a + " + (nfWay() == 8 ? nfTimes : 0)")      # 8: another list each time; open(p, "w").write(s)
+s = s.replace(a, '            nfNote ("U");\n' + a + " + (nfWay() == 8 ? nfTimes : 0)")
+open(p, "w").write(s)

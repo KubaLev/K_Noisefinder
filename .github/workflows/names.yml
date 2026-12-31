@@ -25,8 +25,6 @@ jobs:
             timeout 240 R$w/reaper -nosplash -newinst "$PWD/checks/reaper/names.lua" > "$NF_OUT/r.txt" 2>&1 & P=$!
             for i in $(seq 230); do [ -f "$NF_OUT/end.txt" ] && break; kill -0 $P 2>/dev/null || break; sleep 1
               [ $((i % 5)) = 4 ] && [ $i -lt 30 ] && for q in "Portable [Ii]nstallation:Return" "^REAPER$:Tab Return"; do W=$(xdotool search --name "${q%%:*}" | tail -1); [ -n "$W" ] && { xdotool windowactivate --sync "$W"; xdotool key ${q##*:}; } || true; done; done
-            sleep 3; kill $P 2>/dev/null || true; echo "=== way $w"; cat "$NF_OUT/log.txt"; echo "asked: $(wc -l < "$NF_OUT/asked.txt")"; python3 -c "
-import itertools,sys
-for t,g in itertools.groupby(open(sys.argv[1]).read().split(chr(10))[:-1],lambda l:l.split(' s ')[0]): print('  at',t,' '.join(l.split(' s ',1)[1] for l in g)[:700])" "$NF_OUT/asked.txt"
+            sleep 3; kill $P 2>/dev/null || true; echo "=== way $w"; cat "$NF_OUT/log.txt"; echo "asked: $(wc -l < "$NF_OUT/asked.txt")"; python3 checks/reaper/asked.py "$NF_OUT/asked.txt"
             for f in "$NF_OUT"/*.png; do echo "PICTURE way${w}_$(basename "$f" | tr ' ' _) $(convert "$f" -resize '1100x1100>' -quality 55 jpg:- | base64 -w0)"; done
           done
