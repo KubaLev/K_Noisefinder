@@ -19,7 +19,7 @@ def settle(q,s=6):
     while time.time()-a<s: q([],duration=.05,sample_rate=48000,reset=False); time.sleep(.03)
 settle(p, 15 if AU else 6); print(p.parameters.get("sound"),p.parameters.get("surprise"))
 a=p(N,duration=2,sample_rate=48000,reset=False); want("plays by itself after opening",abs(a).max()>.003,"%.3f"%abs(a).max())
-S=p.raw_state
+k=[x for x in p.parameters if x.startswith("variation")][0]; setattr(p,k,0.0); settle(p,1); S=p.raw_state      # no chance in it: each note the same as the last
 for sr in (22050,44100,48000,88200,96000,192000):
     q=opened(); x=q(N,duration=2,sample_rate=sr); want("rate %d"%sr,np.isfinite(x).all() and .003<abs(x).max()<=1.5,"%.3f"%abs(x).max())
 R=[]
