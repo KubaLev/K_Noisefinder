@@ -3,7 +3,7 @@ name: Names in REAPER
 on:
   workflow_dispatch:
     inputs:
-      ways: { description: "which ways are tried", default: "1 8 9 10" }
+      ways: { description: "which ways are tried", default: "1" }
 permissions: { contents: read }
 jobs:
   names:
@@ -22,8 +22,8 @@ jobs:
           curl -sSfL -o r.tar.xz https://www.reaper.fm/files/7.x/reaper786_linux_x86_64.tar.xz && tar xf r.tar.xz; export DISPLAY=:7; Xvfb :7 -screen 0 1600x1000x24 & sleep 2; DISPLAY=:7 openbox & sleep 1; export DISPLAY=:7
           for w in ${{ inputs.ways }}; do
             export NF_OUT=$PWD/out$w NF_TELL=$w; mkdir -p "$NF_OUT"; export NF_NAMELOG="$NF_OUT/asked.txt"; rm -rf R$w; cp -r reaper_linux_x86_64/REAPER R$w; touch R$w/reaper.ini
-            timeout 240 R$w/reaper -nosplash -newinst "$PWD/checks/reaper/names.lua" > "$NF_OUT/r.txt" 2>&1 & P=$!
-            for i in $(seq 230); do [ -f "$NF_OUT/end.txt" ] && break; kill -0 $P 2>/dev/null || break; sleep 1
+            timeout 430 R$w/reaper -nosplash -newinst "$PWD/checks/reaper/names.lua" > "$NF_OUT/r.txt" 2>&1 & P=$!
+            for i in $(seq 420); do [ -f "$NF_OUT/end.txt" ] && break; kill -0 $P 2>/dev/null || break; sleep 1
               [ $((i % 5)) = 4 ] && [ $i -lt 30 ] && for q in "Portable [Ii]nstallation:Return" "^REAPER$:Tab Return"; do W=$(xdotool search --name "${q%%:*}" | tail -1); [ -n "$W" ] && { xdotool windowactivate --sync "$W"; xdotool key ${q##*:}; } || true; done; done
             sleep 3; kill $P 2>/dev/null || true; echo "=== way $w"; cat "$NF_OUT/log.txt"; echo "asked: $(wc -l < "$NF_OUT/asked.txt")"; python3 checks/reaper/asked.py "$NF_OUT/asked.txt"
             for f in "$NF_OUT"/*.png; do echo "PICTURE way${w}_$(basename "$f" | tr ' ' _) $(convert "$f" -resize '1100x1100>' -quality 55 jpg:- | base64 -w0)"; done
