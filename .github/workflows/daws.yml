@@ -1,0 +1,70 @@
+# K_Noisefinder in music programs that can be tried without an account: Renoise's demo and FL Studio's trial. By hand only.
+name: Other music programs
+on:
+  workflow_dispatch:
+    inputs:
+      run: { description: "The build run whose zips are tested", required: true }
+      what: { description: "renoise-windows renoise-mac fl-windows look", default: "renoise-windows renoise-mac fl-windows look" }
+permissions: { contents: read, actions: read }
+env: { RN: "https://files.renoise.com/demo/Renoise_3_5_5_Demo_" }
+jobs:
+  look:
+    if: contains(inputs.what, 'look')
+    runs-on: ubuntu-24.04
+    steps:
+      - run: |
+          for u in https://cdn-downloads.ableton.com/channels/12.3.2/ableton_live_trial_12.3.2_64.zip https://www.tracktion.com/downloads/waveform-free https://www.bitwig.com/dl/?id=0 https://support.image-line.com/redirect/flstudio_win_installer https://support.image-line.com/redirect/flstudio_mac_installer; do echo "$u"; curl -sSIL -m 20 "$u" | grep -iE "^HTTP|^location|^content-length" ; done
+          curl -sSL -m 20 https://www.tracktion.com/products/waveform-free | grep -oiE "https?://[^\"']*(waveform)[^\"']*\.(exe|dmg|deb|pkg)[^\"']*" | sort -u | head
+  renoise-windows:
+    if: contains(inputs.what, 'renoise-windows')
+    runs-on: windows-2022
+    timeout-minutes: 25
+    defaults: { run: { shell: pwsh } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: windows, path: zip, run-id: "${{ inputs.run }}", github-token: "${{ github.token }}" }
+      - run: |
+          . ./checks/daws/shots.ps1; Expand-Archive (Get-Item zip/*.zip) d; New-Item -ItemType Directory -Force "C:\Program Files\Common Files\VST3" | Out-Null; Copy-Item -Recurse "d\K_Noisefinder for Windows\K_Noisefinder.vst3" "C:\Program Files\Common Files\VST3"
+          curl.exe -sSfL -o rn.exe "${env:RN}Windows.exe"; $p = Start-Process -PassThru ./rn.exe -ArgumentList '/S /SILENT /VERYSILENT /SUPPRESSMSGBOXES'; $p.WaitForExit(120000); Shot "0 installed"
+          $e = Get-ChildItem -Recurse "C:\Program Files\Renoise*" -Filter Renoise*.exe | Select-Object -First 1; "using $($e.FullName)"
+          foreach ($v in "V3.5.5", "V3.5.4", "V3.5.0") { New-Item -Force -ItemType Directory "$env:APPDATA\Renoise\$v\Scripts\Tools" | Out-Null; Copy-Item -Recurse checks/daws/com.k.NfTest.xrnx "$env:APPDATA\Renoise\$v\Scripts\Tools" }
+          $p = Start-Process -PassThru $e.FullName; Start-Sleep 25; Shot "1 open"; $seen = @{}
+          for ($i = 0; $i -lt 260 -and -not $p.HasExited; $i++) { Start-Sleep 1; $t = Get-Content C:\nfo\renoise.txt -Raw -ErrorAction SilentlyContinue; foreach ($k in "WINDOW", "PLAYING", "REOPENED") { if ($t -match $k -and -not $seen[$k]) { $seen[$k] = 1; Shot "2 $k" } }; if ($t -match "RENOISE END") { break } }
+          Shot "3 end"; Get-Content C:\nfo\renoise.txt; "Renoise closed by itself: $($p.HasExited)"; Get-ChildItem "$env:APPDATA\Renoise"; Get-ChildItem -Recurse "$env:APPDATA\Renoise" -Filter Log.txt | ForEach-Object { Get-Content $_.FullName -Tail 60 }; if (-not $p.HasExited) { $p.Kill() }
+          if (-not ((Get-Content C:\nfo\renoise.txt -Raw) -match "RENOISE END, wrong: 0")) { exit 1 }
+  renoise-mac:
+    if: contains(inputs.what, 'renoise-mac')
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: mac-apple, path: zip, run-id: "${{ inputs.run }}", github-token: "${{ github.token }}" }
+      - run: |
+          ditto -x -k zip/*.zip d; sudo installer -pkg "d/K_Noisefinder for Mac/Install K_Noisefinder.pkg" -target /; killall -9 AudioComponentRegistrar || true
+          curl -sSfL -o r.dmg "${RN}OSX.dmg"; mkdir vol app; yes | hdiutil attach r.dmg -nobrowse -mountpoint "$PWD/vol" > /dev/null; ls vol; cp -R vol/*.app app/; A=$(ls -d app/*.app | head -1); echo "$A"
+          shot() { screencapture -x s.png; sips -Z 1300 -s format jpeg s.png --out s.jpg > /dev/null; echo "PICTURE $1.jpg $(base64 -i s.jpg | tr -d '\n')"; }
+          bad=0
+          for K in VST3 AU; do export NF_OUT=$PWD/out/$K; mkdir -p "$NF_OUT"
+            for v in V3.5.5 V3.5.4 V3.5.0; do T="$HOME/Library/Preferences/Renoise/$v/Scripts/Tools"; mkdir -p "$T"; cp -R checks/daws/com.k.NfTest.xrnx "$T/"; done
+            open -n --env NF_OUT="$NF_OUT" --env NF_KIND=$K "$PWD/$A"; sleep 25; shot "1_open_$K"; L="$NF_OUT/renoise.txt"; W=; P=; R=
+            for i in $(seq 260); do sleep 1; [ -z "$W" ] && grep -q WINDOW "$L" 2>/dev/null && { W=1; shot "2_window_$K"; }; [ -z "$P" ] && grep -q PLAYING "$L" 2>/dev/null && { P=1; shot "2_playing_$K"; }; [ -z "$R" ] && grep -q REOPENED "$L" 2>/dev/null && { R=1; shot "2_reopened_$K"; }; grep -q "RENOISE END" "$L" 2>/dev/null && break; done
+            shot "3_end_$K"; cat "$L"; grep -q "RENOISE END, wrong: 0" "$L" 2>/dev/null || bad=1; pkill -9 Renoise; sleep 3; done
+          ls ~/Library/Preferences/Renoise; tail -40 ~/Library/Preferences/Renoise/*/Log.txt 2>/dev/null; ls ~/Library/Logs/DiagnosticReports 2>/dev/null; exit $bad
+  fl-windows:
+    if: contains(inputs.what, 'fl-windows')
+    runs-on: windows-2022
+    timeout-minutes: 40
+    defaults: { run: { shell: pwsh } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: windows, path: zip, run-id: "${{ inputs.run }}", github-token: "${{ github.token }}" }
+      - run: |
+          . ./checks/daws/shots.ps1; Expand-Archive (Get-Item zip/*.zip) d; New-Item -ItemType Directory -Force "C:\Program Files\Common Files\VST3" | Out-Null; Copy-Item -Recurse "d\K_Noisefinder for Windows\K_Noisefinder.vst3" "C:\Program Files\Common Files\VST3"
+          curl.exe -sSfL -o fl.exe "https://support.image-line.com/redirect/flstudio_win_installer"; (Get-Item fl.exe).Length; $p = Start-Process -PassThru ./fl.exe -ArgumentList '/S'; for ($i = 0; $i -lt 48 -and -not $p.HasExited; $i++) { Start-Sleep 10; if ($i -eq 3 -or $i -eq 20) { Shot "0 installing $i" } }; "installed: $($p.HasExited)"
+          Get-ChildItem "C:\Program Files\Image-Line" -ErrorAction SilentlyContinue; $e = Get-ChildItem "C:\Program Files\Image-Line\FL Studio*\FL64.exe" | Select-Object -First 1; "using $($e.FullName)"; Get-ChildItem -Recurse "C:\Program Files\Image-Line\FL Studio*" -Filter "*Plugin*anager*.exe" | ForEach-Object FullName
+          $p = Start-Process -PassThru $e.FullName; foreach ($t in 1..5) { Start-Sleep 15; Shot "1 open $t" }; "FL closed by itself: $($p.HasExited)"
+          Get-Process | Where-Object MainWindowTitle | Format-Table Id, ProcessName, MainWindowTitle
+          Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait("{F8}"); Start-Sleep 4; Shot "2 picker"; [System.Windows.Forms.SendKeys]::SendWait("noise"); Start-Sleep 3; Shot "3 typed"
