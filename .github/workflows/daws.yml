@@ -69,7 +69,6 @@ jobs:
           Get-ChildItem -Recurse "$env:USERPROFILE\Documents\Image-Line" -Filter "*oisefinder*" | ForEach-Object FullName
           $p = Start-Process -PassThru $e.FullName; Start-Sleep 40; Shot "1 open"; "FL closed by itself: $($p.HasExited)"
           Get-Process | Where-Object MainWindowTitle | Format-Table Id, ProcessName, MainWindowTitle
-          NoSound_; Click 588 385; Shot "2 no thanks"; NoSound_; Click 936 92; Start-Sleep 5; NoSound_; Start-Sleep 5; NoSound_; $p.Refresh(); "answers: $($p.Responding)"; Shot "2 closed"
-          Windows_; Click 521 192; NoSound_; Start-Sleep 2; Shot "3 plus"; Keys "{ESC}"; Keys "{F8}"; Start-Sleep 3; Shot "3 picker"; Windows_
-          $f = (Get-ChildItem -Recurse "$env:USERPROFILE\Documents\Image-Line" -Filter "K_Noisefinder.fst" | Select-Object -First 1).FullName; Start-Process $e.FullName -ArgumentList "`"$f`""; Start-Sleep 5; NoSound_; Start-Sleep 15; NoSound_; Shot "4 its own file"; Windows_
-          Keys "{ENTER}"; Start-Sleep 10; NoSound_; Shot "5 after Enter"
+          NoSound_; Front_; Click 588 385; Start-Sleep 2; Shot "2 no thanks"; Click 936 92; Start-Sleep 6; NoSound_; Front_; $p.Refresh(); "answers: $($p.Responding)"; Shot "2 closed"; Windows_
+          Click 521 192; Start-Sleep 2; Shot "3 plus"; Keys "{ESC}"; Keys "{F8}"; Start-Sleep 3; Shot "3 picker"; Keys "{ESC}"
+          $f = (Get-ChildItem -Recurse "$env:USERPROFILE\Documents\Image-Line" -Filter "K_Noisefinder.fst" | Select-Object -First 1).FullName; Start-Process $e.FullName -ArgumentList "`"$f`""; Start-Sleep 12; NoSound_; Front_; Shot "4 its own file"; Windows_; Keys "{ENTER}"; Start-Sleep 12; Shot "5 after Enter"; Windows_
