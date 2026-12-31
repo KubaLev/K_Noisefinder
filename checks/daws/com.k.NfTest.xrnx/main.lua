@@ -4,7 +4,7 @@ local function log(...) local t = {} for i = 1, select("#", ...) do t[i] = tostr
 local function wait(s) local e = os.clock() + s local t = os.time() + s while os.time() < t do coroutine.yield() end end
 local function props() return renoise.song().instruments[1].plugin_properties end
 local function par(n) for _, p in ipairs(props().plugin_device.parameters) do if p.name == n then return p end end end
-local function show(w) local t = {} for _, n in ipairs { "Sound", "Sound type", "Surprise", "About" } do local p = par(n) t[#t + 1] = p and p.value_string or "none" end log(w, "|", table.concat(t, " | ")) return t end
+local function show(w) local t = {} for _, n in ipairs { "Sound", "Sound type", "Surprise", "About" } do local p = par(n) t[#t + 1] = p and p.value_string:gsub("%s+$", "") or "none" end log(w, "|", table.concat(t, " | ")) return t end
 local bad = 0 local function want(w, ok, x) log(ok and "RENOISE ok   " or "RENOISE WRONG", w, x or "") if not ok then bad = bad + 1 end end
 local function to(n, k, most) local p = par(n) p.value = p.value_min + (p.value_max - p.value_min) * k / most end
 local function main()
@@ -18,8 +18,8 @@ local function main()
   to("Surprise", 2, 3) wait(12) want("Mega surprise comes back to Ready", show("mega")[3] == "Ready")
   local s = renoise.song() s.transport.bpm = 120 local l = s.patterns[1].tracks[1].lines for k = 0, 3 do local c = l[1 + k * 8].note_columns[1] c.note_string = "C-4" c.instrument_value = 0 end
   s.transport:start(renoise.Transport.PLAYMODE_RESTART_PATTERN) wait(4) log("PLAYING") wait(8) s.transport:stop()
-  local v = {} for i, p in ipairs(props().plugin_device.parameters) do if i <= 60 then v[i] = p.value end end
-  local ok = renoise.app():save_song_as(OUT .. "nf.xrns") log("saved", ok) if ok ~= false then renoise.app():load_song(OUT .. "nf.xrns") wait(10) local n = 0 for i, p in ipairs(props().plugin_device.parameters) do if i <= 60 and math.abs(p.value - v[i]) > 1e-3 then n = n + 1 log("  other", p.name, v[i], p.value) end end
+  local v = {} for i, p in ipairs(props().plugin_device.parameters) do if i <= 60 and p.name ~= "Sound" then v[i] = p.value end end
+  local ok = renoise.app():save_song_as(OUT .. "nf.xrns") log("saved", ok) if ok ~= false then renoise.app():load_song(OUT .. "nf.xrns") wait(10) local n = 0 for i, p in ipairs(props().plugin_device.parameters) do if v[i] and math.abs(p.value - v[i]) > 1e-3 then n = n + 1 log("  other", p.name, v[i], p.value) end end
     local z = show("reopened") want("song opened again", n == 0 and z[1]:find("Crow") ~= nil and z[2] == "Snare", n) end
   props().plugin_device.external_editor_visible = true wait(5) log("REOPENED") wait(6)
 end

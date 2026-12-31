@@ -82,6 +82,7 @@ jobs:
         run: |
           python3 checks/window_use.py build/nf_check_artefacts/Release/nf_check same/s3.wav used mac
           python3 checks/outside.py build/nf_check_artefacts/Release/nf_check outside
+          python3 checks/second_look.py build/nf_check_artefacts/Release/nf_check second
           python3 checks/update_note.py build/nf_check_artefacts/Release/nf_check upd online; cp upd/note.png used/note.png
           for f in used/*.png; do sips -Z 1000 -s format jpeg -s formatOptions 60 "$f" --out /tmp/p.jpg > /dev/null; echo "PICTURE $(basename "$f" .png) $(base64 -i /tmp/p.jpg | tr -d '\n')"; done
       - uses: actions/upload-artifact@v7      # the finished zip as it is, for the page of this run
@@ -139,6 +140,8 @@ jobs:
         run: python checks/update_note.py build/nf_check_artefacts/Release/nf_check.exe upd online
       - name: The parameters outside the window
         run: python -X utf8 checks/outside.py build/nf_check_artefacts/Release/nf_check.exe outside
+      - name: What other AIs asked about
+        run: python -X utf8 checks/second_look.py build/nf_check_artefacts/Release/nf_check.exe second
       - uses: actions/upload-artifact@v7
         with: { path: "K_Noisefinder for Windows.zip", archive: false }
       - uses: actions/upload-artifact@v4

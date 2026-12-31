@@ -3,6 +3,7 @@
 #if ! JUCE_WINDOWS
  #include <sys/stat.h>
 #endif
+#include <set>
 #if JUCE_MAC
  #include <CoreFoundation/CoreFoundation.h>
 #endif
@@ -32,6 +33,7 @@ namespace
         s = s.replaceCharacters("|#!<>\t\r\n", "        "); while ((int) s.getNumBytesAsUTF8() > most) s = s.dropLastCharacters(1);
         juce::String o((int) s.getNumBytesAsUTF8()); o << "\n"; for (auto* c = s.toRawUTF8(); *c != 0; ++c) o << (int) (unsigned char) *c << "\n"; return o;
     }
+    juce::int64 stamp(const juce::File& f) { return f.getLastModificationTime().toMilliseconds() * 31 + f.getSize() + 1; }
     double oct(double x) { return std::log2(juce::jmax(x, 1e-6)); }
     bool video(const juce::String& path) { return path.endsWithIgnoreCase(".mov") || path.endsWithIgnoreCase(".mp4") || path.endsWithIgnoreCase(".m4v") || path.endsWithIgnoreCase(".3gp"); }
     const double worth[] = { 1, 1, 1, 0.75, 0.6, 0.25 };
@@ -100,12 +102,12 @@ void NfHelper::tell(juce::String t)
 void NfHelper::tick()
 {
     int what = -1, k = 0; bool keep = false, lastOne = false;
+    juce::StringArray l; if (learntDone == 0) folder().getChildFile("learnt.txt").readLines(l);      // the first time: what Mega surprise me learnt so far
     {
         const juce::ScopedLock sl(p.lock); auto* g = p.nf->G;
         g[2] += 1; g[3] = 32;                                                   // "I'm here"
-        if (learntDone == 0)                                                    // the first time: what Mega surprise me learnt so far
+        if (learntDone == 0)
         {
-            juce::StringArray l; folder().getChildFile("learnt.txt").readLines(l);
             if (l.size() > 915) { for (int i = 0; i < 579; ++i) g[1397 + i] = l[i + 1].getDoubleValue(); for (int i = 0; i < 336; ++i) g[990000 + i] = l[580 + i].getDoubleValue(); }
             learntDone = 1; g[1399] = 1;
         }
@@ -154,7 +156,7 @@ void NfHelper::ask(int what, int k)
         if (what == 1 && k >= 1 && k <= (int) finds.size())
         {
             const auto& x = finds[(size_t) k - 1];
-            if (juce::File(x.path).existsAsFile()) { want = Want(); want.on = true; want.path = x.path; want.rows = x.rows; } else gone = "That file isn't there any more:\n" + x.path;
+            if (juce::File(x.path).existsAsFile()) { want = Want(); want.on = true; want.turn = turns; want.path = x.path; want.rows = x.rows; } else gone = "That file isn't there any more:\n" + x.path;
         }
         else if (what == 5) { stop = phase != idle; }
         else if (what == 7 && k >= 1 && k <= outs.size()) { outs.remove(k - 1); publish(); }
@@ -164,7 +166,7 @@ void NfHelper::ask(int what, int k)
         {
             juce::String path; double wide, from;
             { const juce::ScopedLock l2(p.lock); auto* g = p.nf->G; std::string s; for (int i = 0; i < juce::jlimit(0, 340, (int) g[600]); ++i) s += (char) (int) g[601 + i]; path = juce::String::fromUTF8(s.data(), (int) s.size()); wide = g[941]; from = g[942]; }
-            if (juce::File::isAbsolutePath(path) && juce::File(path).existsAsFile()) { want = Want(); want.on = true; want.path = path; want.from = juce::jmax(0.0, from); want.wide = juce::jlimit(0.05, maxSeconds, wide); }
+            if (juce::File::isAbsolutePath(path) && juce::File(path).existsAsFile()) { want = Want(); want.on = true; want.turn = turns; want.path = path; want.from = juce::jmax(0.0, from); want.wide = juce::jlimit(0.05, maxSeconds, wide); }
             else { gone = "The recording isn't where it was, so only the loaded part can be used:\n" + path; const juce::ScopedLock l2(p.lock); p.nf->G[943] += 1; }
         }
     }
@@ -183,7 +185,7 @@ bool NfHelper::load(int k)
 {
     {
         const juce::ScopedLock sl(state); if (k < 1 || k > (int) finds.size() || ! juce::File(finds[(size_t) k - 1].path).existsAsFile()) return false;
-        want = Want(); want.on = true; want.path = finds[(size_t) k - 1].path; want.rows = finds[(size_t) k - 1].rows; want.turn = turns; taking = true;
+        want = Want(); want.on = true; want.turn = turns; want.outside = true; want.path = finds[(size_t) k - 1].path; want.rows = finds[(size_t) k - 1].rows; taking = true;
     }
     startThread(juce::Thread::Priority::low); notify(); return true;
 }
@@ -193,7 +195,7 @@ void NfHelper::open(const juce::File& f)
     const auto wrong = p.loadSound(f);
     if (wrong.isEmpty()) return;
     if (wrong != NfProcessor::cantRead) { tell(wrong); return; }                // a video, or another kind this computer can turn into sound
-    { const juce::ScopedLock sl(state); want = Want(); want.on = true; want.path = f.getFullPathName(); want.from = 0; }
+    { const juce::ScopedLock sl(state); want = Want(); want.on = true; want.turn = turns; want.path = f.getFullPathName(); want.from = 0; }
     startThread(juce::Thread::Priority::low); notify();
 }
 
@@ -228,9 +230,12 @@ void NfHelper::save()
 // a new instrument opens with the sound that was worked with last
 void NfHelper::lastSound()
 {
+    const auto there = stamp(folder().getChildFile("last.wav"));
     {
         const juce::ScopedLock sl(state); if (last.on) return;
-        const juce::ScopedLock l2(p.lock); auto* g = p.nf->G; const int n = juce::jlimit(0, (int) p.nf->v_smax, (int) g[21]); last.turn = g[23]; last.same = g[1199] == 0; last.rate = std::floor(g[22] + 0.5); last.a = g[29]; last.b = g[30];
+        const juce::ScopedLock l2(p.lock); auto* g = p.nf->G; const int n = juce::jlimit(0, (int) p.nf->v_smax, (int) g[21]); last.turn = g[23]; last.same = g[1199] == 0;
+        if (last.same && (lastWav == 0 || there != lastWav)) { g[28] = -1; g[24] = g[23]; p.nf->u_lt_touch(); return; }      // another instrument wrote its own sound there: the engine hands over the whole of it again
+         last.rate = std::floor(g[22] + 0.5); last.a = g[29]; last.b = g[30];
         if (n < 1 || last.rate < 1000) { g[24] = g[23]; return; }
         last.settings.assign(g + 1000, g + 1300);
         if (g[200] > 0) last.settings.insert(last.settings.end(), g + 200, g + 568);
@@ -255,6 +260,7 @@ void NfHelper::learnt()
 // ---------- the microphone ----------
 void NfHelper::mic()
 {
+    if (! kept_.empty()) { const juce::ScopedLock sl(p.lock); if (keptTurn != turns || p.stage(kept_, keptRate, {}, {}, 0, {}, false)) kept_.clear(); }      // a recording that was ready while the engine was still busy
     bool on; { const juce::ScopedLock sl(p.lock); on = p.nf->v_p_mic > 0.5; input = (int) p.nf->G[42]; }
     if (on && device == nullptr)
     {
@@ -270,7 +276,7 @@ void NfHelper::mic()
         }
         const juce::ScopedLock sl(p.lock);
         if (wrong.isNotEmpty()) { device.reset(); p.nf->v_p_mic = 0; tell(wrong); return; }
-        { const juce::ScopedLock l2(micLock); most = (size_t) (device->getCurrentAudioDevice()->getCurrentSampleRate() * maxSeconds); }
+        { const juce::ScopedLock l2(micLock); most = (size_t) (device->getCurrentAudioDevice()->getCurrentSampleRate() * maxSeconds); take.reserve(most); before.reserve(9700); }      // the audio thread asks for no memory
         p.nf->v_mic_mine = 1; p.nf->v_rec_go = 0; p.nf->v_rec_lv = 0; device->addAudioCallback(this);
         return;
     }
@@ -282,18 +288,18 @@ void NfHelper::mic()
     device->removeAudioCallback(this); device.reset();
     std::vector<double> s; if (going) s.assign(take.begin(), take.end());
     { const juce::ScopedLock sl(p.lock); p.nf->v_mic_mine = 0; p.nf->v_rec_go = 0; if ((double) s.size() <= rate * 0.05) { p.nf->v_note_n = 3; p.nf->v_note_t = 0; return; } }
-    p.stage(s, rate, {}, {}, 0, {}, false);
+    if (! p.stage(s, rate, {}, {}, 0, {}, false)) { kept_ = s; keptRate = rate; keptTurn = turns; }
 }
 
 void NfHelper::audioDeviceIOCallbackWithContext(const float* const* in, int channels, float* const* out, int outs_, int n, const juce::AudioIODeviceCallbackContext&)
 {
     for (int c = 0; c < outs_; ++c) if (out[c] != nullptr) juce::FloatVectorOperations::clear(out[c], n);
-    const float* x = channels > 0 ? in[juce::jlimit(0, channels - 1, input)] : nullptr; if (x == nullptr) return;
+    const float* x = channels > 0 ? in[juce::jlimit(0, channels - 1, input.load())] : nullptr; if (x == nullptr) return;
     const juce::ScopedLock sl(micLock);
     for (int i = 0; i < n; ++i)
     {
         level = juce::jmax(level, std::abs(x[i]));
-        if (! going) { before.push_back(x[i]); if (std::abs(x[i]) > 0.01f) { going = true; take.reserve(most); take.assign(before.size() > 960 ? before.end() - 960 : before.begin(), before.end()); before.clear(); } else if (before.size() > 9600) before.erase(before.begin(), before.end() - 960); }
+        if (! going) { before.push_back(x[i]); if (std::abs(x[i]) > 0.01f) { going = true; take.assign(before.size() > 960 ? before.end() - 960 : before.begin(), before.end()); before.clear(); } else if (before.size() > 9600) before.erase(before.begin(), before.end() - 960); }
         else if (take.size() < most) take.push_back(x[i]);
     }
 }
@@ -323,17 +329,18 @@ void NfHelper::publish()                                            // the lists
 // The most varied first; two thirds videos if that many have a few different sounds; the same film saved twice counts once
 void NfHelper::show()
 {
-    std::vector<Found> all;
-    for (auto& m : mine) { auto k = known.find(m.first); if (k == known.end() || k->second.rows.empty() || keptOut(m.first)) continue; Found f; f.path = m.first; f.len = k->second.len; f.rows = k->second.rows; for (auto& y : f.rows) f.v += juce::jmin(1.0, 0.4 + y.s); f.v *= worth[m.second]; all.push_back(f); }
+    std::vector<Found> all;                                          // only this thread changes `mine` and `known`, so they are read here without keeping the window waiting
+    juce::StringArray out; { const juce::ScopedLock sl(state); out = outs; }
+    for (auto& m : mine) { auto k = known.find(m.first); if (k == known.end() || k->second.rows.empty() || std::any_of(out.begin(), out.end(), [&](const juce::String& x) { return m.first.startsWith(x + juce::File::getSeparatorString()); })) continue; Found f; f.path = m.first; f.len = k->second.len; f.rows = k->second.rows; for (auto& y : f.rows) f.v += juce::jmin(1.0, 0.4 + y.s); f.v *= worth[m.second]; all.push_back(f); }
     std::sort(all.begin(), all.end(), [](const Found& a, const Found& b) { return a.v != b.v ? a.v > b.v : a.path < b.path; });
-    std::vector<Found> o, rest; juce::StringArray seen; int other = 0;
+    std::vector<Found> o, rest; std::set<juce::String> seen; int other = 0;
     for (auto& x : all)
     {
-        const auto same = juce::String(x.len, 1) + " " + juce::String((int) x.rows.size()) + " " + juce::String(x.rows[0].t, 1); if (seen.contains(same)) continue; seen.add(same);
+        const auto same = juce::String(x.len, 1) + " " + juce::String((int) x.rows.size()) + " " + juce::String(x.rows[0].t, 1); if (! seen.insert(same).second) continue;
         const bool v = video(x.path); if (o.size() < 24 && ((v && x.rows.size() > 3) || (! v && other < 8))) { o.push_back(x); other += ! v; } else rest.push_back(x);
     }
     for (auto& x : rest) if (o.size() < 24) o.push_back(x);
-    finds = o; publish();
+    { const juce::ScopedLock sl(state); o.erase(std::remove_if(o.begin(), o.end(), [this](const Found& x) { return keptOut(x.path); }), o.end()); finds = o; publish(); }
     juce::MemoryOutputStream t;
     for (auto& x : known) { std::vector<int> k; std::vector<double> a, b; for (auto& y : x.second.rows) { k.push_back(y.k); a.push_back(y.t); b.push_back(y.s); } t << x.second.id << "\t" << juce::String(x.second.len, 2) << "\t" << rowsText(k, a, b) << "\t" << x.first << "\n"; }
     put(folder().getChildFile("finder/heard before.txt"), t.toUTF8());
@@ -356,7 +363,7 @@ bool NfHelper::randomClip(int tries)                                // any clip:
     std::vector<juce::String> c; for (auto& q : pool) if (q.second <= juce::jmax(best, 3) && (q.first != lastPick || pool.size() == 1) && ! keptOut(q.first) && juce::File(q.first).existsAsFile()) c.push_back(q.first);
     if (c.empty()) return false;
     lastPick = c[(size_t) dice.nextInt((int) c.size())];
-    if (! want.on) { want = Want(); want.on = want.any = true; want.path = lastPick; want.tries = tries; if (auto k = known.find(lastPick); k != known.end()) want.rows = k->second.rows; }
+    if (! want.on) { want = Want(); want.on = want.any = true; want.turn = turns; want.path = lastPick; want.tries = tries; if (auto k = known.find(lastPick); k != known.end()) want.rows = k->second.rows; }
     return true;
 }
 
@@ -386,28 +393,31 @@ void NfHelper::listFiles()
     juce::File root; juce::StringArray out; { const juce::ScopedLock sl(state); root = juce::File(place); out = outs; }
     juce::Array<juce::File> all; collect(root, out, all, *this);
     const auto down = home().getChildFile("Downloads").getFullPathName() + juce::File::getSeparatorString();
-    const juce::ScopedLock sl(state); if (threadShouldExit() || stop) { phase = idle; stop = false; gm({ { 33, 0 } }); return; }
-    queue.clear(); mine.clear(); pool.clear(); juce::StringArray seen; bool any = false;
+    std::vector<Waiting> queue_; std::map<juce::String, int> mine_; std::vector<std::pair<juce::String, int>> pool_; std::set<juce::String> seen; bool any = false;      // all this takes a while with a hundred thousand files, so the window isn't kept waiting for it
     for (auto& f : all)
     {
        #if ! JUCE_WINDOWS
         struct stat st; if (stat(f.getFullPathName().toRawUTF8(), &st) != 0 || st.st_blocks == 0) continue;       // only in the cloud: reading it would download it
        #endif
-        const auto path = f.getFullPathName(), same = juce::String(f.getSize()) + "/" + f.getFileName(); if (keptOut(path) || seen.contains(same)) continue;      // the same file in two places counts once
-        seen.add(same); any = true;
+        if (threadShouldExit() || stop) break;
+        const auto path = f.getFullPathName(), same = juce::String(f.getSize()) + "/" + f.getFileName(); if (! seen.insert(same).second) continue;      // the same file in two places counts once
+        if (std::any_of(out.begin(), out.end(), [&](const juce::String& o) { return path.startsWith(o + juce::File::getSeparatorString()); })) continue;
+        any = true;
         Waiting q; q.path = path; q.changed = f.getLastModificationTime().toMilliseconds() / 1000; q.id = juce::String(f.getSize()) + " " + juce::String(q.changed); q.dir = f.getParentDirectory().getFullPathName(); q.downloads = path.startsWith(down); q.tier = tierOf(path);
-        mine[path] = q.tier; pool.push_back({ path, q.tier }); auto k = known.find(path); if (k == known.end() || k->second.id != q.id) queue.push_back(q);          // heard before: it isn't opened again
+        mine_[path] = q.tier; pool_.push_back({ path, q.tier }); auto k = known.find(path); if (k == known.end() || k->second.id != q.id) queue_.push_back(q);          // heard before: it isn't opened again
     }
     // The newest first, but four from one folder before the next folder gets its turn; three videos, then a voice note, and so on; then only the first 40. Look further takes the next ones
     auto newer = [](const Waiting& a, const Waiting& b) { return a.changed != b.changed ? a.changed > b.changed : a.path < b.path; };
-    std::sort(queue.begin(), queue.end(), newer); std::map<juce::String, int> c; for (auto& q : queue) { const int n = c[q.dir]++; q.turn = q.tier == 0 ? 0 : n / 4; }
-    std::sort(queue.begin(), queue.end(), [&](const Waiting& a, const Waiting& b) { const int x = a.tier == 2 ? 1 : a.tier, y = b.tier == 2 ? 1 : b.tier; if (x != y) return x < y; if (a.turn != b.turn) return a.turn < b.turn; if (a.tier != b.tier) return a.tier < b.tier; if (a.downloads != b.downloads) return a.downloads; return newer(a, b); });
-    std::vector<Waiting> v, n, o; for (auto& q : queue) (q.tier == 1 || q.tier == 2 ? v : q.tier == 3 ? n : o).push_back(q);
+    std::sort(queue_.begin(), queue_.end(), newer); std::map<juce::String, int> c; for (auto& q : queue_) { const int n = c[q.dir]++; q.turn = q.tier == 0 ? 0 : n / 4; }
+    std::sort(queue_.begin(), queue_.end(), [&](const Waiting& a, const Waiting& b) { const int x = a.tier == 2 ? 1 : a.tier, y = b.tier == 2 ? 1 : b.tier; if (x != y) return x < y; if (a.turn != b.turn) return a.turn < b.turn; if (a.tier != b.tier) return a.tier < b.tier; if (a.downloads != b.downloads) return a.downloads; return newer(a, b); });
+    std::vector<Waiting> v, n, o; for (auto& q : queue_) (q.tier == 1 || q.tier == 2 ? v : q.tier == 3 ? n : o).push_back(q);
     std::vector<Waiting> all2; size_t i = 0, j = 0, z = 0; while (z < o.size() && o[z].tier == 0) all2.push_back(o[z++]);
     while (i < v.size() || j < n.size()) { for (int m = 0; m < 3; ++m) if (i < v.size()) all2.push_back(v[i++]); if (j < n.size()) all2.push_back(n[j++]); }
     while (z < o.size()) all2.push_back(o[z++]);
-    left = juce::jmax(0, (int) all2.size() - pass); if ((int) all2.size() > pass) all2.resize((size_t) pass);
-    queue = all2; at = 0; phase = hearing; gm({ { 35, (double) queue.size() }, { 34, 0 }, { 33, 2 } });
+    const int more = juce::jmax(0, (int) all2.size() - pass); if ((int) all2.size() > pass) all2.resize((size_t) pass);
+    const juce::ScopedLock sl(state); if (threadShouldExit() || stop) { phase = idle; stop = false; gm({ { 33, 0 } }); return; }
+    queue.clear(); for (auto& q : all2) if (! keptOut(q.path)) queue.push_back(q);
+    mine.swap(mine_); pool.swap(pool_); at = 0; left = more; phase = hearing; gm({ { 35, (double) queue.size() }, { 34, 0 }, { 33, 2 } });
     if (! any) { phase = idle; over = juce::jmax(1u, juce::Time::getMillisecondCounter()); gm({ { 33, 6 } }); }
     else if (thenRandom) randomClip(1);
     thenRandom = false;
@@ -418,12 +428,14 @@ void NfHelper::searchStep()
     Waiting q; bool done;
     {
         const juce::ScopedLock sl(state); done = stop || at >= (int) queue.size();
-        if (done) { gm({ { 34, (double) at }, { 37, (double) (left + (int) queue.size() - at) }, { 33, 3 } }); phase = idle; stop = false; over = juce::jmax(1u, juce::Time::getMillisecondCounter()); show(); return; }
-        q = queue[(size_t) at++]; gm({ { 33, 2 }, { 34, (double) at } });
+        if (done) { gm({ { 34, (double) at }, { 37, (double) (left + (int) queue.size() - at) }, { 33, 3 } }); phase = idle; stop = false; over = juce::jmax(1u, juce::Time::getMillisecondCounter()); }
+        else { q = queue[(size_t) at++]; gm({ { 33, 2 }, { 34, (double) at } }); }
     }
+    if (done) { show(); return; }
     Known k; k.id = q.id; if (auto in = hear(juce::File(q.path), 22050, 1800)) k.len = study(*in, k.rows);
     if (threadShouldExit()) return;
-    const juce::ScopedLock sl(state); known[q.path] = k; if (at % 5 == 0) show();
+    bool now; { const juce::ScopedLock sl(state); known[q.path] = k; now = at % 5 == 0; }
+    if (now) show();
 }
 
 // a plain copy with one channel at the rate that's asked for; it goes again when it has been used
@@ -435,6 +447,8 @@ std::unique_ptr<juce::AudioFormatReader> NfHelper::hear(const juce::File& f, int
     juce::ChildProcess c;
     if (c.start(juce::StringArray { "/usr/bin/afinfo", f.getFullPathName() }, juce::ChildProcess::wantStdOut))
     {
+        for (int i = 0; c.isRunning() && i < 400 && ! threadShouldExit(); ++i) c.waitForProcessToFinish(50);      // a drive that doesn't answer: not for ever
+        if (c.isRunning()) { c.kill(); return {}; }
         const auto t = c.readAllProcessOutput(); const auto secs = t.fromFirstOccurrenceOf("estimated duration:", false, false).getDoubleValue();
         if (secs <= 0 || secs > longest) return {};
         juce::ChildProcess d;
@@ -572,6 +586,7 @@ std::vector<std::pair<double, double>> NfHelper::partsOf(const Want& w, double l
 void NfHelper::again(const Want& w, const juce::String& why)         // a random clip that can't be used: another one, without a word, four times at most
 {
     if (w.from >= 0) { const juce::ScopedLock sl(p.lock); p.nf->G[943] += 1; }
+    if (w.turn != turns) return;
     { const juce::ScopedLock sl(state); if (w.any && w.tries <= 3 && randomClip(w.tries + 1)) return; }
     tell(why + "\n" + w.path);
 }
@@ -592,7 +607,14 @@ void NfHelper::give(Want w)                                          // the whol
     for (double v : o) peak = juce::jmax(peak, std::abs(v));
     if (o.size() < 480 || peak < 0.0001) { again(w, w.from >= 0 ? "That part of the recording is silent:" : "There's no sound there any more:"); return; }
     if (peak < 0.5) for (auto& v : o) v *= 0.5 / peak;               // quiet recordings come up
-    for (int i = 0; i < 200 && ! threadShouldExit(); ++i) { if (w.turn != 0 && w.turn != turns) return; if (p.stage(o, fullRate, f.getFileNameWithoutExtension(), f, len, ps, w.from >= 0)) return; wait(50); }
+    for (int i = 0; i < 200 && ! threadShouldExit(); ++i) { if (give(w, o, f, len, ps)) return; wait(50); }
+}
+
+bool NfHelper::give(const Want& w, const std::vector<double>& o, const juce::File& f, double len, const std::vector<std::pair<double, double>>& ps)      // true when it is done with
+{
+    const juce::ScopedLock sl(p.lock);                               // forget() is called with this lock too, so nothing comes in between
+    if (w.turn != turns) { if (w.from >= 0) p.nf->G[943] += 1; return true; }
+    return p.stage(o, fullRate, f.getFileNameWithoutExtension(), f, len, ps, w.from >= 0);
 }
 
 void NfHelper::run()
@@ -601,12 +623,13 @@ void NfHelper::run()
     {
         Want w; decltype(last) l; int now;
         { const juce::ScopedLock sl(state); if (want.on) { w = want; want = Want(); } else if (last.on) { l = last; } now = phase; }
-        if (w.on) { give(w); const juce::ScopedLock sl(state); taking = want.on && want.turn != 0; continue; }
+        if (w.on) { give(w); const juce::ScopedLock sl(state); taking = want.on && want.outside; continue; }
         if (l.on)
         {
-            const auto dir = folder(); const bool ok = (l.same || putWav(dir.getChildFile("last.wav"), l.sound, l.rate)) && put(dir.getChildFile("last.txt"), numbers(l.settings));
+            static juce::CriticalSection writing; const juce::ScopedLock one(writing);      // sound and settings of one instrument stay together
+            const auto dir = folder(); const auto wav = dir.getChildFile("last.wav"); const bool ok = (l.same || putWav(wav, l.sound, l.rate)) && put(dir.getChildFile("last.txt"), numbers(l.settings));
             if (ok) gm({ { 27, l.a }, { 28, l.b } });
-            gm({ { 24, l.turn } }); const juce::ScopedLock sl(state); last.on = false; continue;
+            gm({ { 24, l.turn } }); const juce::ScopedLock sl(state); if (ok && ! l.same) lastWav = stamp(wav); last.on = false; continue;
         }
         if (now != idle && playing()) { gm({ { 33, 4 } }); wait(500); const juce::ScopedLock sl(state); if (stop) { if (phase == listing) { phase = idle; stop = false; gm({ { 33, 0 } }); } } else continue; }      // never while the song plays
         if (now == listing) { gm({ { 33, 1 } }); listFiles(); }

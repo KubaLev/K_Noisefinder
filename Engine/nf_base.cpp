@@ -5,18 +5,16 @@
 #include <chrono>
 
 // the ordering of the fft's results, from WDL's eel_fft.h (Cockos, see its licence there): only the two tables' worth of code we need
-static void reorder(int bits, WDL_FFT_COMPLEX* d, bool fwd)
+static void reorder(int bits, WDL_FFT_COMPLEX* d, WDL_FFT_COMPLEX* tmp, bool fwd)      // tmp: room for 32768
 {
-    static thread_local std::vector<WDL_FFT_COMPLEX> tmp;
     const int n = 1 << bits; const int* t = WDL_fft_permute_tab(n);
     if (!t) return;
-    if ((int) tmp.size() < n) tmp.resize((size_t) 32768);
-    std::memcpy(tmp.data(), d, sizeof(WDL_FFT_COMPLEX) * (size_t) n);
-    if (fwd) for (int i = 0; i < n; ++i) d[i] = tmp[(size_t) t[i]];
-    else     for (int i = 0; i < n; ++i) d[t[i]] = tmp[(size_t) i];
+    std::memcpy(tmp, d, sizeof(WDL_FFT_COMPLEX) * (size_t) n);
+    if (fwd) for (int i = 0; i < n; ++i) d[i] = tmp[t[i]];
+    else     for (int i = 0; i < n; ++i) d[t[i]] = tmp[i];
 }
 
-NfBase::NfBase(long mem, long gmem) : memN(mem), gmemN(gmem)
+NfBase::NfBase(long mem, long gmem) : memN(mem), gmemN(gmem), ordering(2 * 32768)
 {
     static std::once_flag once; std::call_once(once, [] { WDL_fft_init(); });
     M = (double*) std::calloc((size_t) mem, sizeof(double));      // calloc: untouched pages cost nothing
@@ -73,7 +71,7 @@ double NfBase::fftx(int dir, double s, double len)
     const long n = 1L << bits;
     if (o < 0 || o + 2 * n > memN || o / BLOCK != (o + 2 * n - 1) / BLOCK) { ++outOfRange; return s; }
     auto* p = (WDL_FFT_COMPLEX*) (M + o);
-    if (dir & 4) reorder(bits, p, dir == 4); else WDL_fft(p, (int) n, dir);
+    if (dir & 4) reorder(bits, p, (WDL_FFT_COMPLEX*) ordering.data(), dir == 4); else WDL_fft(p, (int) n, dir);
     return s;
 }
 double NfBase::f_fft(double a, double n) { return fftx(0, a, n); }
@@ -110,14 +108,15 @@ double NfBase::f_file_mem(double h, double o, double n)
         for (; i < k && q.open && q.sound && q.at < q.samples.size(); ++i) mm((double) (a + i)) = (double) q.samples[q.at++];
         return (double) i;
     }
-    for (long i = 0; i < k; ++i)
-    {
-        if (a + i < 0 || a + i >= memN) { ++outOfRange; return (double) i; }
-        if (!stateReading) state->push_back(small(M[a + i]));
-        else if (statePos < state->size()) M[a + i] = (double) (*state)[statePos++];
-        else return (double) i;
-    }
-    return (double) k;
+    if (k <= 0) return 0;
+    if (a < 0 || a >= memN) { ++outOfRange; return 0; }
+    const long m = k > memN - a ? memN - a : k; if (m < k) ++outOfRange;
+    double* p = M + a;
+    if (!stateReading) { const size_t was = state->size(); state->resize(was + (size_t) m); float* q = state->data() + was; for (long i = 0; i < m; ++i) q[i] = small(p[i]); return (double) m; }
+    const long there = (long) (state->size() - statePos), r = there < m ? there : m; const float* q = state->data() + statePos;
+    for (long i = 0; i < r; ++i) p[i] = (double) q[i];
+    for (long i = r; i < m; ++i) p[i] = 0;                         // a song that was cut short: silence, not what was there before
+    statePos += (size_t) r; return (double) r;
 }
 double NfBase::f_file_avail(double h)
 {

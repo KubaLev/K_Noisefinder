@@ -31,7 +31,7 @@ private:
     struct Found { juce::String path; double len = 0, v = 0; std::vector<Row> rows; };
     struct Known { juce::String id; double len = 0; std::vector<Row> rows; };
     struct Waiting { juce::String path, id, dir; juce::int64 changed = 0; bool downloads = false; int tier = 4, turn = 0; };
-    struct Want { bool on = false, any = false; juce::String path; std::vector<Row> rows; double from = -1, wide = 20; int tries = 1, turn = 0; };
+    struct Want { bool on = false, any = false; juce::String path; std::vector<Row> rows; double from = -1, wide = 20; int tries = 1, turn = 0; bool outside = false; };     // turn: see forget()
 
     void run() override;
     void ask(int what, int k);
@@ -51,6 +51,7 @@ private:
     void give(Want);
     void again(const Want&, const juce::String& why);
     static void collect(const juce::File& dir, const juce::StringArray& out, juce::Array<juce::File>& to, juce::Thread&);
+    bool give(const Want&, const std::vector<double>&, const juce::File&, double len, const std::vector<std::pair<double, double>>&);
     std::unique_ptr<juce::AudioFormatReader> hear(const juce::File&, int rate, double longest);
     double study(juce::AudioFormatReader&, std::vector<Row>&);
     std::vector<std::pair<double, double>> partsOf(const Want&, double len, juce::AudioFormatReader&);
@@ -76,12 +77,13 @@ private:
     std::map<juce::String, int> mine;
     juce::String place, lastPick; int at = 0, left = 0; juce::uint32 over = 0;
     enum { idle, listing, hearing } phase = idle;
-    bool thenRandom = false, stop = false;
+    bool thenRandom = false; std::atomic<bool> stop { false };
     Want want;
     struct { bool on = false; std::vector<double> settings; std::vector<float> sound; double rate = 0, a = 0, b = 0, turn = 0; bool same = false; } last;
+    juce::int64 lastWav = 0;                                        // the last sound's file as this instance wrote it; another instance may have written it since
 
     std::unique_ptr<juce::AudioDeviceManager> device;
-    juce::CriticalSection micLock; std::vector<float> take, before; bool going = false; float level = 0; int input = 0; size_t most = 0;
+    juce::CriticalSection micLock; std::vector<float> take, before; bool going = false; float level = 0; std::atomic<int> input { 0 }; size_t most = 0; std::vector<double> kept_; double keptRate = 0; int keptTurn = 0;
     std::unique_ptr<juce::FileChooser> chooser;
     juce::Random dice;
     JUCE_DECLARE_WEAK_REFERENCEABLE(NfHelper)

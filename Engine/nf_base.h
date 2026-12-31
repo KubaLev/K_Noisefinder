@@ -52,6 +52,7 @@ struct NfBase
     std::vector<NfDraw> list; std::vector<std::string> dropped; std::map<int, std::pair<int, int>> pictures;
     struct File { bool open = false, sound = false; std::vector<double> numbers; std::vector<float> samples; int channels = 0; double rate = 0; size_t at = 0; } files[4];
 
+    std::vector<double> ordering;                                   // room for putting an fft in order, made beforehand: the audio thread asks for no memory
     NfBase(long mem, long gmem);
     virtual ~NfBase();
     NfBase(const NfBase&) = delete;

@@ -326,7 +326,7 @@ juce::String NfProcessor::loadSound(const juce::File& f)
     std::unique_ptr<juce::AudioFormatReader> in(formats.createReaderFor(f));
     if (in == nullptr) return cantRead;
     const double sr = in->sampleRate; const int nc = (int) in->numChannels;
-    if (nc < 1 || sr < 4000) return cantRead;
+    if (nc < 1 || nc > 64 || ! (sr >= 4000 && sr <= 768000)) return cantRead;      // more than that is a damaged file
     const int dv = sr > 50000 ? (int) std::floor(sr / 44000) : 1;
     const long most = (long) nf->v_smax;
     const long whole = (long) (in->lengthInSamples / dv);
@@ -416,9 +416,10 @@ int NfProcessor::choose(const std::string& items, double x, double y)
     nf->host = this; return r;
 }
 
+struct Free { juce::CriticalSection& l; explicit Free(juce::CriticalSection& x) : l(x) { l.exit(); } ~Free() { l.enter(); } };      // the sound goes on while a file is read
 bool NfProcessor::openText(const std::string& name, std::vector<double>& to)
 {
-    juce::StringArray l; const auto f = NfHelper::folder().getChildFile(juce::String(name).fromLastOccurrenceOf("/", false, false)); if (! f.existsAsFile()) return false;
+    const Free letGo(lock); juce::StringArray l; const auto f = NfHelper::folder().getChildFile(juce::String(name).fromLastOccurrenceOf("/", false, false)); if (! f.existsAsFile()) return false;
     f.readLines(l); for (auto& x : l) if (x.isNotEmpty()) to.push_back(x.getDoubleValue());
     return true;
 }
@@ -426,7 +427,7 @@ bool NfProcessor::openText(const std::string& name, std::vector<double>& to)
 // the birds that come with it, a preset, or the last sound
 bool NfProcessor::openSound(const std::string& name, std::vector<float>& to, int& channels, double& soundRate)
 {
-    struct Free { juce::CriticalSection& l; explicit Free(juce::CriticalSection& x) : l(x) { l.exit(); } ~Free() { l.enter(); } } letGo(lock);      // the sound goes on while the file is read
+    const Free letGo(lock);
     const juce::String n(name); std::unique_ptr<juce::AudioFormatReader> in;
     if (n.startsWith("K_Bird "))
     {
@@ -435,7 +436,7 @@ bool NfProcessor::openSound(const std::string& name, std::vector<float>& to, int
             if (file == BinaryData::originalFilenames[i]) { int size = 0; const char* d = BinaryData::getNamedResource(BinaryData::namedResourceList[i], size); in.reset(formats.createReaderFor(std::make_unique<juce::MemoryInputStream>(d, (size_t) size, false))); }
     }
     else in.reset(formats.createReaderFor(NfHelper::folder().getChildFile(n.fromLastOccurrenceOf("/", false, false))));
-    if (in == nullptr || in->lengthInSamples < 1 || in->lengthInSamples > 6000000) return false;
+    if (in == nullptr || in->lengthInSamples < 1 || in->lengthInSamples > 6000000 || in->numChannels < 1 || in->numChannels > 64 || in->lengthInSamples * in->numChannels > 60000000 || ! (in->sampleRate <= 768000)) return false;
     channels = (int) in->numChannels; soundRate = in->sampleRate; const int k = (int) in->lengthInSamples;
     juce::AudioBuffer<float> b(channels, k); if (! in->read(b.getArrayOfWritePointers(), channels, 0, k)) return false;
     to.resize((size_t) (k * channels)); for (int c = 0; c < channels; ++c) for (int i = 0; i < k; ++i) to[(size_t) (i * channels + c)] = b.getSample(c, i);
@@ -449,6 +450,7 @@ void NfProcessor::getStateInformation(juce::MemoryBlock& to)
     {
         const juce::ScopedLock guard(lock);
         if (rate > 0) knobsToEngine(false);
+        for (int i = 0; rate > 0 && i < 64 && nf->v_stg_ready != 0; ++i) { nf->midiIn.clear(); nf->midiPos = 0; step(64, nullptr, nullptr); }      // a sound that was handed over a moment ago goes in first, or its name would be saved with the old sound
         nf->state = &st; nf->stateReading = false; nf->serialize(); nf->state = nullptr;
         for (int i = 0; i < NfEngine::sliderCount; ++i) sl.push_back({ NfEngine::sliders[i].number, *nf->SL[NfEngine::sliders[i].number] });
     }
