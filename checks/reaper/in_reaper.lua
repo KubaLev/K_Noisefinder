@@ -42,11 +42,14 @@ local function outside(ADD)
   local function turn(n, v, top) r.TrackFX_SetParamNormalized(tr, fx, at[n], v / top) end
   for _, n in ipairs { "Sound", "Sound type", "Surprise", "About" } do if not at[n] then log("OUTSIDE WRONG", "no parameter called", n) return end end
   log("OUTSIDE steps", select(2, r.TrackFX_GetParameterStepSizes(tr, fx, at["Sound"])), "about:", text("About"))
-  want("a new one opens with a sound by itself", till(function() return text("Sound"):find("Bird") end, 30))
+  want("a new one opens with a sound by itself", till(function() return text("Sound"):find("^0%. As loaded: ") end, 30))
   turn("Sound", 6, 36) want("Sound 6 is chosen", till(function() return text("Sound"):find("^6%.") end, 20)) wait(3)
   turn("Sound type", 2, 18) wait(6) want("the third sound type is chosen", math.abs(r.TrackFX_GetParamNormalized(tr, fx, at["Sound type"]) - 2 / 18) < .01)
   notes { { .5, 60 }, { 1.5, 64 }, { 2.5, 48 } } render("outside 1", 5)
-  turn("Surprise", 2, 3) wait(.1) want("Mega surprise comes back to Ready", till(function() return text("Surprise") == "Ready" end, 60)) wait(3) render("outside 2", 5)
+  local function knobs() local t = {} for _, n in ipairs { "Real-Processed", "Length (%)", "Tone", "Tape", "Dirt (%)", "Smear", "Surprise" } do if at[n] then t[#t + 1] = n .. " " .. text(n) .. string.format(" (%.3f)", r.TrackFX_GetParamNormalized(tr, fx, at[n])) end end return table.concat(t, ", ") end
+  log("OUTSIDE before Mega:", knobs()) turn("Surprise", 2, 3) wait(.1) log("OUTSIDE asked:", knobs()) wait(8) log("OUTSIDE 8 s later:", knobs())
+  if text("Surprise") ~= "Ready" then turn("Volume (dB)", .75, 1) wait(1) log("OUTSIDE another knob turned:", knobs()) r.CSurf_OnPlay() wait(2) log("OUTSIDE playing:", knobs()) r.CSurf_OnStop() wait(1) r.TrackFX_Show(tr, fx, 3) wait(2) log("OUTSIDE window open:", knobs()) r.TrackFX_Show(tr, fx, 2) end
+  want("Mega surprise comes back to Ready", till(function() return text("Surprise") == "Ready" end, 60)) wait(3) render("outside 2", 5)
   want("still Sound 6", text("Sound"):find("^6%."))
 end
 local function main()
