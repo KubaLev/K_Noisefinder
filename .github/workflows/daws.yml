@@ -72,3 +72,6 @@ jobs:
           NoSound_; Front_; Click 588 385; Start-Sleep 2; Shot "2 no thanks"; Click 936 92; Start-Sleep 6; NoSound_; Front_; $p.Refresh(); "answers: $($p.Responding)"; Shot "2 closed"; Windows_
           Click 521 192; Start-Sleep 2; Shot "3 plus"; Keys "{ESC}"; Keys "{F8}"; Start-Sleep 3; Shot "3 picker"; Keys "{ESC}"
           $f = (Get-ChildItem -Recurse "$env:USERPROFILE\Documents\Image-Line" -Filter "K_Noisefinder.fst" | Select-Object -First 1).FullName; Start-Process $e.FullName -ArgumentList "`"$f`""; Start-Sleep 12; NoSound_; Front_; Shot "4 its own file"; Windows_; Keys "{ENTER}"; Start-Sleep 12; Shot "5 after Enter"; Windows_
+          # crash cymbals chosen in the window, then the piano roll: are the pads named there?
+          Click 773 639; Start-Sleep 2; Shot "6 pads menu"; Keys "{DOWN}"; Keys "{DOWN}"; Keys "{DOWN}"; Shot "6 pads menu keys"; Keys "{ENTER}"; Start-Sleep 25; Shot "7 pads"
+          Click 620 97; Keys "{F7}"; Start-Sleep 4; Shot "8 piano roll"; [N.M]::SetCursorPos(700, 450) | Out-Null; foreach ($i in 1..3) { foreach ($j in 1..4) { [N.M]::mouse_event(0x800, 0, 0, -120, 0); Start-Sleep -Milliseconds 300 }; Shot "9 piano roll lower $i" }; Windows_
