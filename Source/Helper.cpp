@@ -3,6 +3,9 @@
 #if ! JUCE_WINDOWS
  #include <sys/stat.h>
 #endif
+#if JUCE_WINDOWS
+ #include "WindowsSound.h"
+#endif
 #include <set>
 #if JUCE_MAC
  #include <CoreFoundation/CoreFoundation.h>
@@ -288,7 +291,9 @@ void NfHelper::mic()
     device->removeAudioCallback(this); device.reset();
     std::vector<double> s; if (going) s.assign(take.begin(), take.end());
     { const juce::ScopedLock sl(p.lock); p.nf->v_mic_mine = 0; p.nf->v_rec_go = 0; if ((double) s.size() <= rate * 0.05) { p.nf->v_note_n = 3; p.nf->v_note_t = 0; return; } }
-    if (! p.stage(s, rate, {}, {}, 0, {}, false)) { kept_ = s; keptRate = rate; keptTurn = turns; }
+    const int dv = rate > 50000 ? (int) std::floor(rate / 44000) : 1; const double low = rate / dv;      // as with a file: a few samples joined into one
+    if (dv > 1) { const size_t n = s.size() / (size_t) dv; for (size_t i = 0; i < n; ++i) { double x = 0; for (int k = 0; k < dv; ++k) x += s[i * (size_t) dv + (size_t) k]; s[i] = x / dv; } s.resize(n); }
+    if (! p.stage(s, low, {}, {}, 0, {}, false)) { kept_ = s; keptRate = low; keptTurn = turns; }
 }
 
 void NfHelper::audioDeviceIOCallbackWithContext(const float* const* in, int channels, float* const* out, int outs_, int n, const juce::AudioIODeviceCallbackContext&)
@@ -396,7 +401,9 @@ void NfHelper::listFiles()
     std::vector<Waiting> queue_; std::map<juce::String, int> mine_; std::vector<std::pair<juce::String, int>> pool_; std::set<juce::String> seen; bool any = false;      // all this takes a while with a hundred thousand files, so the window isn't kept waiting for it
     for (auto& f : all)
     {
-       #if ! JUCE_WINDOWS
+       #if JUCE_WINDOWS
+        if (nfOnlyInTheCloud(f)) continue;
+       #else
         struct stat st; if (stat(f.getFullPathName().toRawUTF8(), &st) != 0 || st.st_blocks == 0) continue;       // only in the cloud: reading it would download it
        #endif
         if (threadShouldExit() || stop) break;
@@ -441,7 +448,14 @@ void NfHelper::searchStep()
 // a plain copy with one channel at the rate that's asked for; it goes again when it has been used
 std::unique_ptr<juce::AudioFormatReader> NfHelper::hear(const juce::File& f, int rate, double longest)
 {
-    struct Gone : juce::FileInputStream { using juce::FileInputStream::FileInputStream; ~Gone() override { getFile().deleteFile(); } };
+    struct Gone : juce::InputStream                                              // closed first, then deleted: Windows keeps an open file
+    {
+        explicit Gone(const juce::File& x) : file(x), in(x.createInputStream()) {}
+        ~Gone() override { in.reset(); file.deleteFile(); }
+        juce::int64 getTotalLength() override { return in->getTotalLength(); }  bool isExhausted() override { return in->isExhausted(); }
+        int read(void* d, int n) override { return in->read(d, n); }  juce::int64 getPosition() override { return in->getPosition(); }  bool setPosition(juce::int64 x) override { return in->setPosition(x); }
+        juce::File file; std::unique_ptr<juce::FileInputStream> in;
+    };
     const auto copy = juce::File::createTempFile("wav"); bool ok = false; juce::ignoreUnused(longest);
    #if JUCE_MAC
     juce::ChildProcess c;
@@ -458,7 +472,12 @@ std::unique_ptr<juce::AudioFormatReader> NfHelper::hear(const juce::File& f, int
         ok = ok && copy.getSize() > 44;
     }
    #else
-    if (std::unique_ptr<juce::AudioFormatReader> in { formats.createReaderFor(f) }; in != nullptr && in->sampleRate > 0 && in->lengthInSamples > 0 && (double) in->lengthInSamples / in->sampleRate <= longest)
+    std::unique_ptr<juce::AudioFormatReader> in { formats.createReaderFor(f) };
+   #if JUCE_WINDOWS
+    const auto middle = juce::File::createTempFile("wav"); const juce::ScopeGuard tidyUp { [&] { in.reset(); middle.deleteFile(); } };
+    if (in == nullptr && nfWindowsSound(f, middle, longest, [this] { return threadShouldExit(); })) in.reset(formats.createReaderFor(middle));      // videos and phone recordings
+   #endif
+    if (in != nullptr && in->sampleRate > 0 && in->sampleRate <= 768000 && in->numChannels > 0 && in->numChannels <= 64 && in->lengthInSamples > 0 && (double) in->lengthInSamples / in->sampleRate <= longest)
     {
         struct Mono : juce::AudioSource                                          // all channels into one
         {
@@ -484,7 +503,7 @@ std::unique_ptr<juce::AudioFormatReader> NfHelper::hear(const juce::File& f, int
             }
     }
    #endif
-    if (ok) if (auto s = std::make_unique<Gone>(copy); s->openedOk()) if (auto* r = juce::WavAudioFormat().createReaderFor(s.release(), true)) return std::unique_ptr<juce::AudioFormatReader>(r);
+    if (ok) if (auto s = std::make_unique<Gone>(copy); s->in != nullptr) if (auto* r = juce::WavAudioFormat().createReaderFor(s.release(), true)) return std::unique_ptr<juce::AudioFormatReader>(r);
     copy.deleteFile(); return {};
 }
 

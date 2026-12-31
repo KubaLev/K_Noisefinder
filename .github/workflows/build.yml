@@ -25,6 +25,7 @@ jobs:
         run: |
           xvfb-run -a /usr/bin/python3 checks/three_systems.py make build/nf_check_artefacts/Release/nf_check same
           ffmpeg -loglevel error -i same/s3.wav -b:a 192k same/s3.mp3
+          ffmpeg -loglevel error -i same/s3.wav -c:a aac same/s3aac.m4a; ffmpeg -loglevel error -f lavfi -i color=c=black:s=64x64:d=4 -i same/s3.wav -c:v mpeg4 -c:a aac -shortest same/film.mp4
       - uses: actions/upload-artifact@v4
         with: { name: same, path: same }
   mac:
@@ -136,6 +137,8 @@ jobs:
         run: |
           cd same; C=../build/nf_check_artefacts/Release/nf_check.exe; "$C" ../checks/hard_use.txt hard.raw | grep -E "idle|junk|load"
           printf 'rate 48000\nload s3.mp3\nidle 4000\n' > t.txt; "$C" t.txt t.raw | grep -E "idle|load" | tee t.log; grep -q "sound 1" t.log
+          for e in s3aac.m4a film.mp4; do printf 'rate 48000\nwindow\ndrop %s\naudio 6000\nlist\n' $e > t.txt; K_NOISEFINDER_FOLDER="$PWD/mf" "$C" t.txt t.raw | grep -E "list" | tee t.log; grep -q "loaded: ${e%.*}" t.log; done      # videos and phone recordings, read by Windows itself
+          test -z "$(find "$(cygpath "$TEMP")" -maxdepth 1 -name 'temp_*.wav')"      # and nothing is left behind
       - name: The note about new versions
         run: python checks/update_note.py build/nf_check_artefacts/Release/nf_check.exe upd online
       - name: The parameters outside the window

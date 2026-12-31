@@ -31,6 +31,7 @@ public:
     void changeProgramName(int, const juce::String&) override {}
     void getStateInformation(juce::MemoryBlock&) override;
     void setStateInformation(const void*, int) override;
+    void reset() override;                                          // the host stops: silence at once, nothing rings on into the next render
 
     // for the window (message thread)
     static const char* const cantRead;
@@ -45,7 +46,7 @@ public:
     void windowOpen(bool);
     juce::AudioFormatManager formats;
 
-    struct Knob { int number; juce::RangedAudioParameter* param; double step, lo, hi; std::atomic<float> seen { 0.0f }; std::atomic<double> engine { 0.0 }; };
+    struct Knob { int number; juce::RangedAudioParameter* param; double step, lo, hi; std::atomic<float> seen { 0.0f }; std::atomic<double> engine { 0.0 }; std::atomic<bool> telling { false }; };
     juce::OwnedArray<Knob> knobs;
 
     // Four parameters that are not in the window, only in the host's own list: whatever turns the host's parameters can choose a sound with them.
@@ -75,7 +76,7 @@ private:
     bool quiet() const;                                             // the lock is held: nothing is being loaded or worked out
     juce::String loadedName() const;                                // the lock is held
     void openBird(int);                                             // the lock is held
-    void showOutside(juce::RangedAudioParameter*, int);             // sets one of the four without anything happening
+    void showOutside(juce::RangedAudioParameter*, int, bool gesture = true);             // sets one of the four without anything happening
     std::atomic<int> soundSeen { 0 }, kindSeen { 0 }, pressSeen { 0 };                   // as last shown or acted on
     std::atomic<int> soundTodo { 0 }, kindTodo { -1 }, pressTodo { 0 }, pressing { 0 }, still { 0 }, since { 0 };
     std::atomic<bool> kindWaits { false }, loadingOne { false }, started { false }, startLoads { false }; juce::String chosen;
@@ -88,6 +89,10 @@ public:
     bool helperOn = ! NF_TEST;                                      // the checks switch it on where they want it
 private:
     std::unique_ptr<NfEngine> nf;
+    void tablesNow();                                               // the lock is held: what a song just opened needs before its first note, in one go
+    std::atomic<bool> opening { false };                            // a song state is going in while the sound runs: silence instead of holding up the host
+    std::unique_ptr<NfEngine::Own> startOwn;                        // for what outside() calls: the window can be in the same part of the engine while a file is read
+    std::atomic<int> states { 0 };                                  // how many song states have come
     juce::CriticalSection lock;                                     // the engine belongs to one thread at a time
     struct Wish { double NfEngine::* what; double value; };
     std::vector<Wish> wishes;

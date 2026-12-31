@@ -19,7 +19,7 @@ struct Places : juce::AudioParameterInt
     int getNumSteps() const override { return isDiscrete() ? getRange().getLength() + 1 : juce::AudioProcessor::getDefaultNumParameterSteps(); }
 };
 
-NfProcessor::NfProcessor() : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)), nf(new NfEngine)
+NfProcessor::NfProcessor() : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)), nf(new NfEngine), startOwn(new NfEngine::Own())
 {
     formats.registerBasicFormats();
     for (int i = 0; i < NfEngine::sliderCount; ++i)
@@ -77,13 +77,30 @@ void NfProcessor::begin()
 void NfProcessor::prepareToPlay(double sampleRate, int blockSize)
 {
     const juce::ScopedLock sl(lock);
-    if (sampleRate == rate) return;            // the engine only starts again for another sample rate, as in REAPER
+    if (sampleRate == rate) { reset(); return; }            // the engine only starts again for another sample rate, as in REAPER
     rate = sampleRate;
     nf->v_srate = rate; nf->v_samplesblock = blockSize;
     nf->v_tempo = 120; nf->v_ts_num = 4; nf->v_ts_denom = 4;
     nf->midiIn.reserve(4096);
     nf->init();
     knobsToEngine(true);
+    tablesNow();
+}
+
+void NfProcessor::tablesNow()
+{
+    if (nf->v_nsnd <= 0 || (nf->v_sync == 0 && nf->v_am_now == 0)) return;
+    juce::ScopedNoDenormals quietNumbers; nf->midiIn.clear(); nf->midiPos = 0; nf->v_play_state = 0; step(16, nullptr, nullptr);
+}
+
+void NfProcessor::reset()
+{
+    const juce::ScopedLock sl(lock); if (rate <= 0) return;
+    auto& n = *nf; std::fill_n(n.M + (long) n.v_voi, (long) (n.v_nv * n.v_vs), 0.0); std::fill_n(n.M + (long) n.v_held, 256, 0.0);
+    n.v_pedal = 0; n.v_evn = n.v_evi = 0; for (int i = 0; i < (int) n.v_pnd_n; ++i) n.M[(long) n.v_pnd + i * 5] = 0;
+    n.v_pnd_n = 0; n.v_seg_i = n.v_seg_n = 0; n.v_og_on = n.v_og_g = 0; n.midiIn.clear(); n.midiPos = 0;
+    if (n.v_nsnd > 0 && n.v_sync == 0 && n.v_am_now == 0) { juce::ScopedNoDenormals quietNumbers; n.v_play_state = 0; for (int left = (int) (rate * 0.03); left > 0; left -= 64) step(64, nullptr, nullptr); }      // the filters run empty
+    if (n.v_am_on != 0) n.u_am_new();                               // the room around it: empty again
 }
 
 // A knob the host or the window moved goes to the engine. One the engine moved itself (a new sound type, Mega surprise) is left alone here and comes
@@ -93,6 +110,7 @@ void NfProcessor::knobsToEngine(bool all)
     bool any = all;
     for (auto* k : knobs)
     {
+        if (k->telling && ! all) continue;                           // the engine's own value is on its way to the host: it may have moved on since
         const float v = k->param->convertFrom0to1(k->param->getValue());
         if (v != k->seen.load() || all)
         {
@@ -119,6 +137,7 @@ void NfProcessor::processBlock(juce::AudioBuffer<float>& out, juce::MidiBuffer& 
     const int n = out.getNumSamples();
     out.clear();
     if (n <= 0 || rate <= 0 || out.getNumChannels() < 1) return;
+    if (opening && ! isNonRealtime()) { lastBlock = juce::Time::getMillisecondCounter(); return; }
     const juce::ScopedLock sl(lock);
 
     // a render must not start with half made tables: there every note counts from the first one on
@@ -193,11 +212,11 @@ void NfProcessor::timerCallback()
         const float now = k->param->convertFrom0to1(k->param->getValue());
         const double e = k->engine.load();
         if (now != k->seen.load() || std::fabs(e - (double) now) <= 0.51 * k->step + 1e-6) continue;
-        k->param->beginChangeGesture();
+        k->telling = true; k->param->beginChangeGesture();
         k->param->setValueNotifyingHost(k->param->convertTo0to1((float) e));
         k->param->endChangeGesture();
         float was = now;                        // shown and known: if somebody turns it straight back, that counts as a change
-        k->seen.compare_exchange_strong(was, k->param->convertFrom0to1(k->param->getValue()));
+        k->seen.compare_exchange_strong(was, k->param->convertFrom0to1(k->param->getValue())); k->telling = false;
     }
 }
 
@@ -219,10 +238,12 @@ juce::String NfProcessor::soundText(int v) const
 
 static int whole(const juce::RangedAudioParameter* p) { return juce::roundToInt(p->convertFrom0to1(p->getValue())); }
 
-void NfProcessor::showOutside(juce::RangedAudioParameter* p, int v)
+void NfProcessor::showOutside(juce::RangedAudioParameter* p, int v, bool gesture)
 {
     if (whole(p) == v) return;
-    p->beginChangeGesture(); p->setValueNotifyingHost(p->convertTo0to1((float) v)); p->endChangeGesture();
+    if (gesture) p->beginChangeGesture();
+    p->setValueNotifyingHost(p->convertTo0to1((float) v));
+    if (gesture) p->endChangeGesture();
 }
 
 juce::String NfProcessor::loadedName() const
@@ -268,7 +289,7 @@ void NfProcessor::outside()
             if (n.v_booted == 0 && n.v_nsnd <= 0 && n.v_stg_ready == 0 && n.v_rec_on == 0 && n.v_p_mic == 0 && soundTodo <= 0 && ! helper.loading())
             {
                 startLoads = true; n.host = this;
-                n.u_last_load();
+                void* was = n.here(); n.back(startOwn.get()); n.u_last_load(); n.back(was);
                 if (n.v_stg_ready != 0) n.M[(long) n.v_kval + 8] = 0; // at its normal volume: turned right down in the last song, it would open all but silent here
                 if (n.v_stg_ready == 0) openBird(10);
             }
@@ -329,7 +350,7 @@ juce::String NfProcessor::loadSound(const juce::File& f)
     if (nc < 1 || nc > 64 || ! (sr >= 4000 && sr <= 768000)) return cantRead;      // more than that is a damaged file
     const int dv = sr > 50000 ? (int) std::floor(sr / 44000) : 1;
     const long most = (long) nf->v_smax;
-    const long whole = (long) (in->lengthInSamples / dv);
+    const long whole = (long) juce::jmin((juce::int64) 2000000000, in->lengthInSamples / dv);
     const long n = juce::jmin(whole, most, (long) std::floor(20 * sr / dv));
     if (n < 1) return "That file is empty.";
     juce::AudioBuffer<float> part(nc, 8192 * dv);
@@ -427,6 +448,8 @@ bool NfProcessor::openText(const std::string& name, std::vector<double>& to)
 // the birds that come with it, a preset, or the last sound
 bool NfProcessor::openSound(const std::string& name, std::vector<float>& to, int& channels, double& soundRate)
 {
+    const int before = states;
+    {
     const Free letGo(lock);
     const juce::String n(name); std::unique_ptr<juce::AudioFormatReader> in;
     if (n.startsWith("K_Bird "))
@@ -440,7 +463,8 @@ bool NfProcessor::openSound(const std::string& name, std::vector<float>& to, int
     channels = (int) in->numChannels; soundRate = in->sampleRate; const int k = (int) in->lengthInSamples;
     juce::AudioBuffer<float> b(channels, k); if (! in->read(b.getArrayOfWritePointers(), channels, 0, k)) return false;
     to.resize((size_t) (k * channels)); for (int c = 0; c < channels; ++c) for (int i = 0; i < k; ++i) to[(size_t) (i * channels + c)] = b.getSample(c, i);
-    return true;
+    }
+    return before == states;                                        // a song state came meanwhile: that one counts
 }
 
 void NfProcessor::getStateInformation(juce::MemoryBlock& to)
@@ -449,10 +473,14 @@ void NfProcessor::getStateInformation(juce::MemoryBlock& to)
     std::vector<std::pair<int, double>> sl;
     {
         const juce::ScopedLock guard(lock);
-        if (rate > 0) knobsToEngine(false);
-        for (int i = 0; rate > 0 && i < 64 && nf->v_stg_ready != 0; ++i) { nf->midiIn.clear(); nf->midiPos = 0; step(64, nullptr, nullptr); }      // a sound that was handed over a moment ago goes in first, or its name would be saved with the old sound
+        if (rate <= 0) for (auto* k : knobs) sl.push_back({ k->number, juce::jlimit(k->lo, k->hi, tidy((double) k->param->convertFrom0to1(k->param->getValue()), k->step)) });      // the host never started it: only the knobs, and no sound
+        else
+        {
+        knobsToEngine(false);
+        for (int i = 0; i < 64 && nf->v_stg_ready != 0; ++i) { nf->midiIn.clear(); nf->midiPos = 0; step(64, nullptr, nullptr); }      // a sound that was handed over a moment ago goes in first, or its name would be saved with the old sound
         nf->state = &st; nf->stateReading = false; nf->serialize(); nf->state = nullptr;
         for (int i = 0; i < NfEngine::sliderCount; ++i) sl.push_back({ NfEngine::sliders[i].number, *nf->SL[NfEngine::sliders[i].number] });
+        }
     }
     juce::MemoryOutputStream o(to, false);
     o.writeInt(stateMagic); o.writeInt(1);
@@ -472,16 +500,18 @@ void NfProcessor::setStateInformation(const void* data, int size)
     const int nf32 = in.readInt(); if (nf32 < 0 || (juce::int64) nf32 * 4 > in.getNumBytesRemaining()) return;
     std::vector<float> st((size_t) nf32);
     for (auto& f : st) f = in.readFloat();
+    opening = juce::Time::getMillisecondCounter() - lastBlock.load() < 500;      // only while the host is playing it
     {
         const juce::ScopedLock guard(lock);
-        begin(); started = true; helper.forget();                    // the song's own sound, whatever was on its way
+        begin(); ++states; if (nf32 > 0) started = true; helper.forget();      // the song's own sound, whatever was on its way
         if (startLoads.exchange(false) || loadingOne) nf->v_stg_ready = 0;
         soundTodo = 0; kindTodo = -1; pressTodo = 0; pressing = 0; loadingOne = false; still = 0;
         for (auto& s : sl)
             for (auto* k : knobs)
                 if (k->number == s.first && std::isfinite(s.second)) *nf->SL[s.first] = juce::jlimit(k->lo, k->hi, s.second);
-        nf->state = &st; nf->statePos = 0; nf->stateReading = true; nf->serialize(); nf->state = nullptr;
+        if (nf32 > 0) { nf->state = &st; nf->statePos = 0; nf->stateReading = true; nf->serialize(); nf->state = nullptr; }
         nf->slider(); owed = settleTime; fresh = true;
+        if (opening) tablesNow();
         for (auto* k : knobs) k->engine = *nf->SL[k->number];
     }
     for (auto* k : knobs)
@@ -489,8 +519,9 @@ void NfProcessor::setStateInformation(const void* data, int size)
         k->param->setValueNotifyingHost(k->param->convertTo0to1((float) k->engine.load()));
         k->seen = k->param->convertFrom0to1(k->param->getValue());
     }
+    opening = false;
     int kind; { const juce::ScopedLock guard(lock); kind = juce::jlimit(0, NfEngine::kindCount - 1, juce::roundToInt(nf->v_kind)); }
-    showOutside(outSound, 0); soundSeen = 0; showOutside(outKind, kind); kindSeen = kind; showOutside(outPress, 0); pressSeen = 0; showOutside(outAbout, 0);
+    showOutside(outSound, 0, false); soundSeen = 0; showOutside(outKind, kind, false); kindSeen = kind; showOutside(outPress, 0, false); pressSeen = 0; showOutside(outAbout, 0, false);
 }
 
 juce::AudioProcessorEditor* NfProcessor::createEditor() { return new NfEditor(*this); }

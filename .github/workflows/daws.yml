@@ -29,7 +29,7 @@ jobs:
           curl.exe -sSfL -o rn.exe "${env:RN}Windows.exe"; $p = Start-Process -PassThru ./rn.exe -ArgumentList '/S /SILENT /VERYSILENT /SUPPRESSMSGBOXES'; $p.WaitForExit(120000); Shot "0 installed"
           $e = Get-ChildItem -Recurse "C:\Program Files\Renoise*" -Filter Renoise*.exe | Select-Object -First 1; "using $($e.FullName)"
           foreach ($v in "V3.5.5", "V3.5.4", "V3.5.0") { New-Item -Force -ItemType Directory "$env:APPDATA\Renoise\$v\Scripts\Tools" | Out-Null; Copy-Item -Recurse checks/daws/com.k.NfTest.xrnx "$env:APPDATA\Renoise\$v\Scripts\Tools" }
-          $p = Start-Process -PassThru $e.FullName; Start-Sleep 25; Shot "1 open"; Keys "{ENTER}"; Start-Sleep 5; Shot "1 open after the box"; $seen = @{}
+          $p = Start-Process -PassThru $e.FullName; Start-Sleep 25; Shot "1 open"; Click 510 338; Start-Sleep 5; Shot "1 open after the box"; $seen = @{}
           for ($i = 0; $i -lt 260 -and -not $p.HasExited; $i++) { Start-Sleep 1; $t = Get-Content C:\nfo\renoise.txt -Raw -ErrorAction SilentlyContinue; foreach ($k in "WINDOW", "PLAYING", "REOPENED") { if ($t -match $k -and -not $seen[$k]) { $seen[$k] = 1; Shot "2 $k" } }; if ($t -match "RENOISE END") { break } }
           Shot "3 end"; Get-Content C:\nfo\renoise.txt; "Renoise closed by itself: $($p.HasExited)"; Get-ChildItem "$env:APPDATA\Renoise"; Get-ChildItem -Recurse "$env:APPDATA\Renoise" -Filter Log.txt | ForEach-Object { Get-Content $_.FullName -Tail 60 }; if (-not $p.HasExited) { $p.Kill() }
           if (-not ((Get-Content C:\nfo\renoise.txt -Raw) -match "RENOISE END, wrong: 0")) { exit 1 }
@@ -51,7 +51,7 @@ jobs:
             open -n --env NF_OUT="$NF_OUT" --env NF_KIND=$K "$PWD/$A"; sleep 25; shot "1_open_$K"; L="$NF_OUT/renoise.txt"; W=; P=; R=
             for i in $(seq 260); do sleep 1; [ -z "$W" ] && grep -q WINDOW "$L" 2>/dev/null && { W=1; shot "2_window_$K"; }; [ -z "$P" ] && grep -q PLAYING "$L" 2>/dev/null && { P=1; shot "2_playing_$K"; }; [ -z "$R" ] && grep -q REOPENED "$L" 2>/dev/null && { R=1; shot "2_reopened_$K"; }; grep -q "RENOISE END" "$L" 2>/dev/null && break; done
             shot "3_end_$K"; cat "$L"; grep -q "RENOISE END, wrong: 0" "$L" 2>/dev/null || bad=1; pkill -9 Renoise; sleep 3; done
-          ls ~/Library/Preferences/Renoise; tail -40 ~/Library/Preferences/Renoise/*/Log.txt 2>/dev/null; ls ~/Library/Logs/DiagnosticReports 2>/dev/null; exit $bad
+          ls ~/Library/Preferences/Renoise; tail -40 ~/Library/Preferences/Renoise/*/Log.txt 2>/dev/null; ls ~/Library/Logs/DiagnosticReports 2>/dev/null || true; exit $bad
   fl-windows:
     if: contains(inputs.what, 'fl-windows')
     runs-on: windows-2022
@@ -65,9 +65,11 @@ jobs:
           . ./checks/daws/shots.ps1; Expand-Archive (Get-Item zip/*.zip) d; New-Item -ItemType Directory -Force "C:\Program Files\Common Files\VST3" | Out-Null; Copy-Item -Recurse "d\K_Noisefinder for Windows\K_Noisefinder.vst3" "C:\Program Files\Common Files\VST3"
           curl.exe -sSfL -o fl.exe "https://support.image-line.com/redirect/flstudio_win_installer"; (Get-Item fl.exe).Length; $p = Start-Process -PassThru ./fl.exe -ArgumentList '/S'; for ($i = 0; $i -lt 48 -and -not $p.HasExited; $i++) { Start-Sleep 10; if ($i -eq 3 -or $i -eq 20) { Shot "0 installing $i" } }; "installed: $($p.HasExited)"
           Get-ChildItem "C:\Program Files\Image-Line" -ErrorAction SilentlyContinue; $e = Get-ChildItem "C:\Program Files\Image-Line\FL Studio*\FL64.exe" | Select-Object -First 1; "using $($e.FullName)"; Get-ChildItem -Recurse "C:\Program Files\Image-Line\FL Studio*" -Filter "*Plugin*anager*.exe" | ForEach-Object FullName
+          $m = (Get-ChildItem -Recurse "C:\Program Files\Image-Line\FL Studio*" -Filter "PluginManager.exe" | Select-Object -First 1).FullName; $q = Start-Process -PassThru $m; Start-Sleep 12; Click 150 43; Start-Sleep 45; Shot "1 plugins found"; $q.CloseMainWindow(); Start-Sleep 3
+          Get-ChildItem -Recurse "$env:USERPROFILE\Documents\Image-Line" -Filter "*oisefinder*" | ForEach-Object FullName
           $p = Start-Process -PassThru $e.FullName; Start-Sleep 40; Shot "1 open"; "FL closed by itself: $($p.HasExited)"
           Get-Process | Where-Object MainWindowTitle | Format-Table Id, ProcessName, MainWindowTitle
           Click 588 385; Shot "2 no thanks"; Click 936 92; Shot "2 closed"
           Keys "{F8}"; Start-Sleep 3; Shot "3 picker"; Keys "noise"; Start-Sleep 2; Shot "3 typed"; Keys "{ENTER}"; Start-Sleep 12; Shot "4 chosen"
-          $m = (Get-ChildItem -Recurse "C:\Program Files\Image-Line\FL Studio*" -Filter "PluginManager.exe" | Select-Object -First 1).FullName; $q = Start-Process -PassThru $m; Start-Sleep 15; Shot "5 plugin manager"; Get-Process | Where-Object MainWindowTitle | Format-Table Id, ProcessName, MainWindowTitle
+          Keys "{ESC}"; Click 521 192; Start-Sleep 2; Shot "5 plus"
           Get-ChildItem -Recurse "$env:USERPROFILE\Documents\Image-Line" -Filter "*oisefinder*" | ForEach-Object FullName

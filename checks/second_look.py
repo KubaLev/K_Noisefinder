@@ -10,12 +10,12 @@ def run(name, orders, own):
     open(f"{D}/{name}.txt", "w").write("\n".join(orders) + "\n")
     q = subprocess.run([C, name + ".txt", name + ".raw"], cwd=D, env=dict(os.environ, K_NOISEFINDER_FOLDER=D + "/" + own, HOME=D), capture_output=True, text=True, encoding="utf-8", timeout=120)
     if q.returncode: print("WRONG", name, "ended with", q.returncode, q.stderr[-300:])
-    return [l for l in q.stdout.split("\n") if l.startswith("list:")]
+    return [l for l in q.stdout.split("\n") if l.startswith(("list:", "loudest", "idle:"))]
 def check(ok, what, *more):
     global bad; bad += not ok; print("ok   " if ok else "WRONG", what, *([] if ok else more), flush=True)
 # two instruments at the same time; the first changes only a knob after the second has written its own sound
 last = lambda: os.path.getsize(D + "/both/last.wav") // 4
-a = threading.Thread(target=run, args=("first", ["rate 48000", "helper", "load one.wav", "audio 5000", "audio 7000", "knob tone 20", "press kind 3", "audio 2000", "midi 0 144 60 100", "audio 300", "midi 0 128 60 0", "audio 5000"], "both"))
+a = threading.Thread(target=run, args=("first", ["rate 48000", "helper", "load one.wav", "audio 5000", "audio 7000", "knob p_tone 20", "press kind 3", "audio 2000", "midi 0 144 60 100", "audio 300", "midi 0 128 60 0", "audio 5000"], "both"))
 b = threading.Thread(target=run, args=("second", ["rate 48000", "helper", "audio 6000", "load two.wav", "audio 5000"], "both"))
 a.start(); b.start(); b.join(); mid = last(); a.join(); end = last()
 check(abs(mid - 144000) < 100, "the second instrument leaves its own sound", mid); check(abs(end - 96000) < 100, "the first one, changed later, leaves its own again", end)
@@ -30,4 +30,12 @@ check(len(l) == 3 and "sound 144000" in l[2], "damaged songs: it goes on working
 # a file that says 200 channels
 f = open(D + "/wide.wav", "wb"); f.write(b"RIFF" + struct.pack("<I", 36 + 400000) + b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 1, 200, 48000, 48000 * 400, 400, 16) + b"data" + struct.pack("<I", 400000) + bytes(400000)); f.close()
 l = run("wide", ["rate 48000", "helper", "load wide.wav", "load two.wav", "audio 2000", "list"], "w"); check(l and "sound 144000" in l[0], "a file with 200 channels", l)
+# the host stops: a held note, the pedal and the room around it end at once
+l = run("stop", ["rate 48000", "helper", "load one.wav", "audio 3000", "press kind 13", "audio 3000", "knob p_amb 100", "audio 2000", "midi 0 176 64 127", "midi 0 144 60 110", "loudest 700", "midi 0 128 60 0", "loudest 200", "reset", "loudest 60", "loudest 1500"], "p")
+top = [float(x.split()[1]) for x in l]; check(len(top) == 4 and top[1] > 0.003 and top[3] < 1e-4, "stop means silence", l)
+# a state asked for before the host has started it: only the knobs, and it still opens with a sound of its own
+l = run("early", ["knob p_tone 30", "save e.bin", "rate 48000", "helper", "open e.bin", "audio 3000", "list"], "e"); check(l and "sound 0 " not in l[0] and "Nothing" not in l[0], "a state from before the start", l)
+# how long the first moment of a song takes, for each kind of table
+l = run("first", sum([["rate 48000"] if k == 0 else [] for k in range(1)], []) + ["helper", "load one.wav", "audio 3000"] + sum([[f"press kind {k}", "audio 2500", f"save k{k}.bin"] for k in (1, 8, 13)], []), "f")
+for k in (1, 8, 13): print("     opening kind", k, run("open%d" % k, ["rate 48000", f"open k{k}.bin", "loudest 50", f"open k{k}.bin", "loudest 50"], "f"))
 print("SECOND LOOK, wrong:", bad); sys.exit(bad > 0)

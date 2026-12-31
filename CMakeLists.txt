@@ -53,7 +53,7 @@ juce_add_plugin(K_Noisefinder
 file(GLOB NF_ART Art/*.png Art/birds/*.ogg)
 juce_add_binary_data(NfArt SOURCES ${NF_ART})      # the front, and the twelve birds
 set_target_properties(NfArt PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
-set(NF_SHELL Source/Processor.cpp Source/Editor.cpp Source/Painter.cpp Source/Helper.cpp)
+set(NF_SHELL Source/Processor.cpp Source/Editor.cpp Source/Painter.cpp Source/Helper.cpp Source/WindowsSound.cpp)
 target_sources(K_Noisefinder PRIVATE ${NF_SHELL} Engine/nf_base.cpp Engine/nf_engine.cpp Engine/fft.c)
 target_include_directories(K_Noisefinder PRIVATE Engine Source)
 # plain arithmetic, no joined-up multiply and add: the numbers stay those of the REAPER version on every machine

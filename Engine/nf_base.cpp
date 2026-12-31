@@ -131,7 +131,9 @@ double NfBase::f_file_open(double name)
         if (! files[f].open)
         {
             auto& o = files[f]; o = File(); const auto n = text(name); const bool numbers = n.size() > 4 && n.compare(n.size() - 4, 4, ".txt") == 0;
-            void* k = here(); o.sound = ! numbers; o.open = numbers ? host->openText(n, o.numbers) : host->openSound(n, o.samples, o.channels, o.rate); back(k);
+            void* k = here(); o.sound = ! numbers; o.open = true;      // taken at once: the engine is let go of while the file is read, and the window or the start may open another one then
+            if (! (numbers ? host->openText(n, o.numbers) : host->openSound(n, o.samples, o.channels, o.rate))) o = File();
+            back(k);
             return o.open ? (double) f : -1.0;
         }
     return -1;

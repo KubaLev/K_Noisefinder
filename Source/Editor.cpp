@@ -27,7 +27,7 @@ public:
     juce::TextEditor name;
 private:
     juce::Rectangle<int> area() const { return getLocalBounds().withSizeKeepingCentre(juce::jmin(440, getWidth() - 40), asks ? 150 : 140); }
-    void finish(bool ok) { auto f = done; const auto t = name.getText(); if (f) f(ok, t); }      // this may delete the box
+    void finish(bool ok) { auto f = std::move(done); done = nullptr; const auto t = name.getText(); if (f) f(ok, t); }      // this may delete the box
     juce::String text; std::function<void(bool, juce::String)> done; bool asks; juce::TextButton yes, no { "Cancel" };
 };
 
@@ -43,7 +43,7 @@ NfEditor::NfEditor(NfProcessor& q) : AudioProcessorEditor(q), juce::Thread("K_No
     p.helper.askName = [me](const juce::String& t, const juce::String& standard, std::function<void(juce::String)> then)
     {
         if (me == nullptr) return;
-        me->box = std::make_unique<Box>(t, true, standard, [me, then](bool ok, juce::String n) { if (ok) then(n); juce::MessageManager::callAsync([me] { if (me != nullptr) me->box.reset(); }); });
+        me->box = std::make_unique<Box>(t, true, standard, [me, then](bool ok, juce::String n) { juce::MessageManager::callAsync([me, then, ok, n] { if (me != nullptr) me->box.reset(); if (ok) then(n); }); });      // closed first: saving may have something to say
         me->addAndMakeVisible(*me->box); me->box->setBounds(me->getLocalBounds()); me->box->name.grabKeyboardFocus();
     };
     p.menu = [this](const juce::String& t, int x, int y) { return menu(t, x, y); };
