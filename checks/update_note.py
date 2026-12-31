@@ -42,5 +42,7 @@ out, _ = go(["window", "answer 1", NAME, "wait 1000", "answer 0", NOTE, "news"],
 f = own(); os.makedirs(f); open(f + "/updates.txt", "wb").write(os.urandom(700)); out, _ = go(["window", "wait 800", "answer 0", NOTE, "news"], f); say("a damaged settings file", LINES in out[0])
 # closing the window while the page doesn't answer
 _, quick = go(["window", "close"], own(), "http://127.0.0.1:9/x"); page["wait"] = 20; _, slow = go(["window", "wait 300", "close"], own()); say("closes at once while waiting", slow - quick < 2, "%.1f s against %.1f s" % (slow, quick))
-if "online" in sys.argv[3:]: say("over the real internet", shows("", url="https://raw.githubusercontent.com/KubaLev/K_Noisefinder/main/checks/versions.txt", wait=6000)[0]); say("a page that isn't there, for real", not shows("", url="https://raw.githubusercontent.com/KubaLev/K_Noisefinder/main/checks/none.txt", wait=6000)[0])
+if "online" in sys.argv[3:]:
+    import subprocess; print("  the same page without the plugin:", subprocess.run(["curl", "-sS", "-m", "30", "-o", os.devnull, "-w", "%{http_code} after %{time_total} s", "https://raw.githubusercontent.com/KubaLev/K_Noisefinder/main/checks/versions.txt"], capture_output=True, text=True, errors="replace"))
+    say("over the real internet", shows("", url="https://raw.githubusercontent.com/KubaLev/K_Noisefinder/main/checks/versions.txt", wait=20000)[0]); say("a page that isn't there, for real", not shows("", url="https://raw.githubusercontent.com/KubaLev/K_Noisefinder/main/checks/none.txt", wait=6000)[0])
 print("UPDATE NOTE:", "all right" if not wrong else "WRONG: " + ", ".join(wrong)); sys.exit(bool(wrong))
