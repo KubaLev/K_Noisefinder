@@ -29,7 +29,7 @@ jobs:
           curl.exe -sSfL -o rn.exe "${env:RN}Windows.exe"; $p = Start-Process -PassThru ./rn.exe -ArgumentList '/S /SILENT /VERYSILENT /SUPPRESSMSGBOXES'; $p.WaitForExit(120000); Shot "0 installed"
           $e = Get-ChildItem -Recurse "C:\Program Files\Renoise*" -Filter Renoise*.exe | Select-Object -First 1; "using $($e.FullName)"
           foreach ($v in "V3.5.5", "V3.5.4", "V3.5.0") { New-Item -Force -ItemType Directory "$env:APPDATA\Renoise\$v\Scripts\Tools" | Out-Null; Copy-Item -Recurse checks/daws/com.k.NfTest.xrnx "$env:APPDATA\Renoise\$v\Scripts\Tools" }
-          $p = Start-Process -PassThru $e.FullName; Start-Sleep 25; Shot "1 open"; Click 510 338; Start-Sleep 5; Shot "1 open after the box"; $seen = @{}
+          $env:NF_QUIET = "1"; $p = Start-Process -PassThru $e.FullName; Start-Sleep 25; Shot "1 open"; Click 510 338; Start-Sleep 5; Shot "1 open after the box"; $seen = @{}
           for ($i = 0; $i -lt 260 -and -not $p.HasExited; $i++) { Start-Sleep 1; $t = Get-Content C:\nfo\renoise.txt -Raw -ErrorAction SilentlyContinue; foreach ($k in "WINDOW", "PLAYING", "REOPENED") { if ($t -match $k -and -not $seen[$k]) { $seen[$k] = 1; Shot "2 $k" } }; if ($t -match "RENOISE END") { break } }
           Shot "3 end"; Get-Content C:\nfo\renoise.txt; "Renoise closed by itself: $($p.HasExited)"; Get-ChildItem "$env:APPDATA\Renoise"; Get-ChildItem -Recurse "$env:APPDATA\Renoise" -Filter Log.txt | ForEach-Object { Get-Content $_.FullName -Tail 60 }; if (-not $p.HasExited) { $p.Kill() }
           if (-not ((Get-Content C:\nfo\renoise.txt -Raw) -match "RENOISE END, wrong: 0")) { exit 1 }
@@ -69,7 +69,6 @@ jobs:
           Get-ChildItem -Recurse "$env:USERPROFILE\Documents\Image-Line" -Filter "*oisefinder*" | ForEach-Object FullName
           $p = Start-Process -PassThru $e.FullName; Start-Sleep 40; Shot "1 open"; "FL closed by itself: $($p.HasExited)"
           Get-Process | Where-Object MainWindowTitle | Format-Table Id, ProcessName, MainWindowTitle
-          Click 588 385; Shot "2 no thanks"; Click 936 92; Shot "2 closed"
-          Keys "{F8}"; Start-Sleep 3; Shot "3 picker"; Keys "noise"; Start-Sleep 2; Shot "3 typed"; Keys "{ENTER}"; Start-Sleep 12; Shot "4 chosen"
-          Keys "{ESC}"; Click 521 192; Start-Sleep 2; Shot "5 plus"
-          Get-ChildItem -Recurse "$env:USERPROFILE\Documents\Image-Line" -Filter "*oisefinder*" | ForEach-Object FullName
+          Click 588 385; Shot "2 no thanks"; Click 936 92; Start-Sleep 25; $p.Refresh(); "answers: $($p.Responding)"; Shot "2 closed"
+          Windows_; Click 521 192; Start-Sleep 2; Shot "3 plus"; Keys "{ESC}"; Keys "{F8}"; Start-Sleep 3; Shot "3 picker"; Windows_
+          $f = (Get-ChildItem -Recurse "$env:USERPROFILE\Documents\Image-Line" -Filter "K_Noisefinder.fst" | Select-Object -First 1).FullName; Start-Process $e.FullName -ArgumentList "`"$f`""; Start-Sleep 25; Shot "4 its own file"; Windows_

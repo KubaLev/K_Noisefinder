@@ -17,7 +17,7 @@ local function main()
   to("Sound", 6, 36) wait(6) want("Sound 6", show("sound")[1]:find("Crow") ~= nil) to("Sound type", 2, 18) wait(8) want("third type", show("type")[2] == "Snare")
   to("Surprise", 2, 3) wait(12) want("Mega surprise comes back to Ready", show("mega")[3] == "Ready")
   local s = renoise.song() s.transport.bpm = 120 local l = s.patterns[1].tracks[1].lines for k = 0, 3 do local c = l[1 + k * 8].note_columns[1] c.note_string = "C-4" c.instrument_value = 0 end
-  s.transport:start(renoise.Transport.PLAYMODE_RESTART_PATTERN) wait(4) log("PLAYING") wait(8) s.transport:stop()
+  if os.getenv("NF_QUIET") then log("not played: this computer has no sound card") else s.transport:start(renoise.Transport.PLAYMODE_RESTART_PATTERN) wait(4) log("PLAYING") wait(8) s.transport:stop() end
   local v = {} for i, p in ipairs(props().plugin_device.parameters) do if i <= 60 and p.name ~= "Sound" then v[i] = p.value end end
   local ok = renoise.app():save_song_as(OUT .. "nf.xrns") log("saved", ok) if ok ~= false then renoise.app():load_song(OUT .. "nf.xrns") wait(10) local n = 0 for i, p in ipairs(props().plugin_device.parameters) do if v[i] and math.abs(p.value - v[i]) > 1e-3 then n = n + 1 log("  other", p.name, v[i], p.value) end end
     local z = show("reopened") want("song opened again", n == 0 and z[1]:find("Crow") ~= nil and z[2] == "Snare", n) end
