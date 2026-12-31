@@ -3,7 +3,7 @@ import ctypes as C, numpy as np, re, os
 H=os.environ["NF_BUILD"]+"/"; D=C.c_double; P=C.POINTER(D)
 src=open(os.environ["NF"],encoding="utf-8").read(); q=re.split(r"^(@\w+).*$",src,flags=re.M); head,sec=q[0],dict(zip(q[1::2],q[2::2]))
 SL=[(int(a),(b or"slider"+a).lower(),float(c),float(lo),float(hi),float(st or 0)) for a,b,c,lo,hi,st in re.findall(r"^slider(\d+):(?:([A-Za-z_]\w*)=)?([-\d.]+)<([-\d.]+),([-\d.]+)(?:,([-\d.]+))?",head,re.M)]
-KINDS=max(map(int,re.findall(r"k == (\d+) \?",re.search(r"^function kindname\(k\) \((.*)$",src,re.M).group(1))))+1; KIT=(7,8,11)
+KINDS=max(map(int,re.findall(r"k == (\d+) \?",re.search(r"^function kindname\(k\) \((.*)$",src,re.M).group(1))))+1; KIT=(7,8,11,19,20)
 code=[sec.get("@"+s,"") for s in("init","slider","block","sample","serialize")]
 MEM=int(re.search(r"maxmem=(\d+)",head).group(1))
 def arr(t,x): return (t*len(x))(*x)

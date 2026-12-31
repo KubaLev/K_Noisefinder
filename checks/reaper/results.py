@@ -23,7 +23,7 @@ H = [abs(wav(f)).max() if os.path.exists(f := f"{O}/outside {k}.wav") else 0 for
 print("WRONG" if w else "same ", "turned from outside: peaks %.3f and %.3f" % tuple(H))
 if len(sys.argv) > 3: sys.exit(bool(bad))                             # the AU: only the friend's way
 LOOSE = (9, 12, 14, 17)                                               # these sway by chance on purpose, so their level and colour count
-for k in [*range(19), "18 again"]:
+for k in [*range(21), "20 again"]:
     f = f"{O}/type {k}.wav"; k = int(str(k).split()[0])
     if not os.path.exists(f): print("WRONG: missing", k); bad += 1; continue
     a = np.fromfile(f"{P}/want{k}.raw", np.float32).reshape(2, -1).astype(float); b = wav(f); n = min(a.shape[1], b.shape[1]); a, b = a[:, :n], b[:, :n]; u = under(a, b); d = 20 * np.log10(rms(b) / rms(a)); c = np.abs(bands(a) - bands(b)); loud = bands(a) > bands(a).max() - 30

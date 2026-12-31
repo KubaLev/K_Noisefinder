@@ -1,7 +1,7 @@
 # the same orders to the plugin's own code on Linux, Mac and Windows. "make" writes recordings, orders and what Linux plays; "check" plays them here and compares.
 #   python3 three_systems.py make|check <nf_check> <folder>
 import sys, os, subprocess, wave, numpy as np
-CHK, D = os.path.abspath(sys.argv[2]), os.path.abspath(sys.argv[3]); os.makedirs(D, exist_ok=True); N = 19
+CHK, D = os.path.abspath(sys.argv[2]), os.path.abspath(sys.argv[3]); os.makedirs(D, exist_ok=True); N = 21
 def run(txt, raw): return subprocess.run([CHK, txt, raw], capture_output=True, text=True, timeout=600, cwd=D)
 if sys.argv[1] == "make":
     for k in range(N):
@@ -12,7 +12,7 @@ if sys.argv[1] == "make":
         L = ["rate 48000", f"load s{k}.wav", "run 400 512", f"press kind {k + 1}", "run 500 512"]
         for p in ("", "press mega"):
             L += [p, "run 400 512", "knob p_dirt 40", "knob p_amb 30", "run 200 512"]
-            for i in range(8): L += [f"midi {int(r.integers(0, 512))} 144 {int(r.integers(36, 52)) + (0 if k in (7, 8, 11) else 12)} {int(r.integers(30, 127))}", "run 40 512", f"midi 5 176 1 {int(r.integers(0, 127))}", "run 10 512"]
+            for i in range(8): L += [f"midi {int(r.integers(0, 512))} 144 {int(r.integers(36, 52)) + (0 if k in (7, 8, 11, 19, 20) else 12)} {int(r.integers(30, 127))}", "run 40 512", f"midi 5 176 1 {int(r.integers(0, 127))}", "run 10 512"]
         open(f"{D}/o{k}.txt", "w", newline="\n").write("\n".join(l for l in L + ["reopen", "midi 0 144 48 100", "run 100 512"] if l) + "\n")
         q = run(f"o{k}.txt", f"linux{k}.raw"); assert q.returncode == 0, q.stderr
         a = np.fromfile(f"{D}/linux{k}.raw", np.float32); assert abs(a).max() > .001; a.tofile(f"{D}/linux{k}.raw")

@@ -2,7 +2,7 @@
 from compare_sounds import *
 def case(k):
     try:
-        r=np.random.default_rng(12000+k); sr=[48000,44100,96000][k%3]; A=pair(srate=sr); W=[]; pk=0; T=r.uniform(0,1000); kind=KIT[k//3%3]; old=k%4==3
+        r=np.random.default_rng(12000+k); sr=[48000,44100,96000][k%3]; A=pair(srate=sr); W=[]; pk=0; T=r.uniform(0,1000); kind=KIT[k//3%len(KIT)]; old=k%4==3
         for o in A: o.time(T); o.bpm=123.0; o.sound(*snd(k))
         def go(n,ev=()): Y=[o.play_(n,ev) for o in A]; W.append(worst(*Y)); return Y
         def still():

@@ -44,13 +44,20 @@ local function outside(ADD)
   log("OUTSIDE steps", select(2, r.TrackFX_GetParameterStepSizes(tr, fx, at["Sound"])), "about:", text("About"))
   want("a new one opens with a sound by itself", till(function() return text("Sound"):find("^0%. As loaded: ") end, 30))
   turn("Sound", 6, 36) want("Sound 6 is chosen", till(function() return text("Sound"):find("^6%.") end, 20)) wait(3)
-  turn("Sound type", 2, 18) wait(6) want("the third sound type is chosen", math.abs(r.TrackFX_GetParamNormalized(tr, fx, at["Sound type"]) - 2 / 18) < .01)
+  turn("Sound type", 2, 20) wait(6) want("the third sound type is chosen", math.abs(r.TrackFX_GetParamNormalized(tr, fx, at["Sound type"]) - 2 / 20) < .01)
   notes { { .5, 60 }, { 1.5, 64 }, { 2.5, 48 } } render("outside 1", 5)
   local function knobs() local t = {} for _, n in ipairs { "Real-Processed", "Length (%)", "Tone", "Tape", "Dirt (%)", "Smear", "Surprise" } do if at[n] then t[#t + 1] = n .. " " .. text(n) .. string.format(" (%.3f)", r.TrackFX_GetParamNormalized(tr, fx, at[n])) end end return table.concat(t, ", ") end
   log("OUTSIDE before Mega:", knobs()) turn("Surprise", 2, 3) wait(.1) log("OUTSIDE asked:", knobs()) wait(8) log("OUTSIDE 8 s later:", knobs())
   if text("Surprise") ~= "Ready" then turn("Volume (dB)", .75, 1) wait(1) log("OUTSIDE another knob turned:", knobs()) r.CSurf_OnPlay() wait(2) log("OUTSIDE playing:", knobs()) r.CSurf_OnStop() wait(1) r.TrackFX_Show(tr, fx, 3) wait(2) log("OUTSIDE window open:", knobs()) r.TrackFX_Show(tr, fx, 2) end
   want("Mega surprise comes back to Ready", till(function() return text("Surprise") == "Ready" end, 60)) wait(3) render("outside 2", 5)
   want("still Sound 6", text("Sound"):find("^6%."))
+  -- the drum pads' names on the piano roll: does REAPER get them, and new ones when the kit changes?
+  local function names() local t = {} for _, k in ipairs { 35, 36, 41, 47, 51, 52 } do t[#t + 1] = k .. "=" .. tostring(r.GetTrackMIDINoteNameEx(0, tr, k, 0)) end return table.concat(t, ", ") end
+  turn("Sound type", 11, 20) wait(8) log("NAMES crash cymbals:", names())
+  notes { { .5, 36 }, { 1, 41 }, { 1.5, 47 }, { 2, 51 } } r.SetMediaItemSelected(item, true) r.Main_OnCommand(40153, 0) wait(2) local ed = r.MIDIEditor_GetActive() if ed then r.MIDIEditor_OnCommand(ed, 40454) end wait(2)
+  if r.GetOS():find("Linux") or r.GetOS():find("Other") then os.execute('import -window root "' .. OUT .. '/screen 7 names.png"') elseif r.GetOS():find("mac") or r.GetOS():find("OSX") then os.execute('screencapture -x "' .. OUT .. '/screen 7 names.png"') end
+  turn("Sound type", 19, 20) wait(8) log("NAMES kicks:", names()) if ed then if r.GetOS():find("Linux") or r.GetOS():find("Other") then os.execute('import -window root "' .. OUT .. '/screen 8 names.png"') end r.MIDIEditor_OnCommand(ed, 2) end
+  turn("Sound type", 2, 20) wait(5) log("NAMES snare:", names())
 end
 local function main()
   log("REAPER", r.GetAppVersion()) r.GetSetProjectInfo(0, "PROJECT_SRATE", 48000, true) r.GetSetProjectInfo(0, "PROJECT_SRATE_USE", 1, true)
@@ -69,14 +76,14 @@ local function main()
     r.TrackFX_CopyToTrack(tr, 0, tr, 1, false) wait(3) log("copied inside the track,", r.TrackFX_GetCount(tr), "plugins") r.TrackFX_Delete(tr, 1) wait(1)
     r.TrackFX_Show(tr, 0, 3) wait(1) r.TrackFX_Show(tr, 0, 2) wait(1) log("window opened and shut")
   end
-  for k = AU and 19 or 0, 18 do local s, n = rd(PARTS .. "/k" .. k .. ".state"), {} if not s then log("no part", k) break end
+  for k = AU and 21 or 0, 20 do local s, n = rd(PARTS .. "/k" .. k .. ".state"), {} if not s then log("no part", k) break end
     for l in io.lines(PARTS .. "/n" .. k .. ".txt") do local at, p = l:match("(%d+) (%d+)") n[#n + 1] = { at / 48000, tonumber(p) } end
     -- a new one each time: the level keeper remembers the sound before, in the REAPER version too
     r.TrackFX_Delete(tr, fx) wait(.2) fx = r.TrackFX_AddByName(tr, ADD, false, -1) wait(.2) if not state(s) then log("STATE REFUSED", k) end notes(n) wait(.3) render("type " .. k)
     local t = {} for i = 0, r.TrackFX_GetNumParams(tr, fx) - 1 do local _, nm = r.TrackFX_GetParamName(tr, fx, i, "") if not nm:find("^MIDI CC") then t[#t + 1] = nm .. "=" .. select(2, r.TrackFX_GetFormattedParamValue(tr, fx, i, "")) end end
     local _, cnt = r.MIDI_CountEvts(r.GetActiveTake(item)) for i = 0, cnt - 1 do local _, _, _, a, b, _, p, v = r.MIDI_GetNote(r.GetActiveTake(item), i) t[#t + 1] = string.format("note %d %.3f to %.3f loud %d", p, a, b, v) end
     wr(OUT .. "/knobs " .. k .. ".txt", table.concat(t, "; ") .. "\n") end
-  if not AU then local song = OUT .. "/song2.rpp" r.Main_SaveProjectEx(0, song, 0) item = nil r.Main_openProject("noprompt:" .. song) wait(.5) tr = r.GetTrack(0, 0) fx = 0 render("type 18 again") log("song with sound type 18 opened again") end
+  if not AU then local song = OUT .. "/song2.rpp" r.Main_SaveProjectEx(0, song, 0) item = nil r.Main_openProject("noprompt:" .. song) wait(.5) tr = r.GetTrack(0, 0) fx = 0 render("type 20 again") log("song with sound type 20 opened again") end
   outside(ADD)
   for i = 1, 12 do r.TrackFX_Delete(tr, 0) wait(.2) r.TrackFX_AddByName(tr, ADD, false, -1) r.TrackFX_Show(tr, 0, 3) wait(.2) end log("put in and taken out 12 times")
   r.Main_OnCommand(40859, 0) wait(1)

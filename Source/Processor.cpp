@@ -5,7 +5,7 @@
 namespace
 {
     // these four belong to the REAPER version's helper scripts and microphone
-    bool forReaperOnly(int n) { return n == 38 || n == 39 || n == 40 || n == 61; }
+    bool forReaperOnly(int n) { return n == 38 || n == 39 || n == 40 || n == 61 || n == 62; }
     constexpr int stateMagic = 0x4b4e4631;      // "KNF1"
     double tidy(double v, double step) { return step > 0 ? std::round(v / step) * step : v; }
 }
@@ -246,6 +246,13 @@ void NfProcessor::showOutside(juce::RangedAudioParameter* p, int v, bool gesture
     if (gesture) p->endChangeGesture();
 }
 
+std::optional<juce::String> NfProcessor::getNameForMidiNoteNumber(int note, int)
+{
+    const juce::ScopedLock sl(namesLock);
+    if (note < 36 || note > 51 || note - 36 >= padNames.size()) return {};
+    return padNames[note - 36];
+}
+
 juce::String NfProcessor::loadedName() const
 {
     if (nf->v_nsnd <= 0) return {};
@@ -255,7 +262,7 @@ juce::String NfProcessor::loadedName() const
 
 bool NfProcessor::quiet() const
 {
-    const auto& n = *nf; const int k = juce::roundToInt(n.v_kind); const bool kit = k == 7 || k == 8 || k == 11;
+    auto& n = *nf; const bool kit = n.u_is_kit() != 0;
     return wishes.empty() && n.v_stg_ready == 0 && n.v_an == 0 && n.v_after_an == 0
         && (kit ? n.v_kit_ok != 0 || n.v_nsnd <= 0 : n.v_bst <= 0 && n.v_lv_new == 0 && n.v_lv_st <= 0)       // drum pads have no loudness of their own to work out
         && n.v_rq_kind == 0 && n.v_rq_sur == 0 && n.v_rq_mega == 0 && n.v_rq_back == 0;
@@ -277,7 +284,7 @@ void NfProcessor::outside()
     if (const int q = whole(outPress); q != pressSeen) { pressSeen = q; if (q > 0) pressTodo = q; }
     showOutside(outAbout, 0);
     auto found = helper.names();
-    int file = 0, showSound = -1, showKind = -1; bool ready = false;
+    int file = 0, showSound = -1, showKind = -1; bool ready = false, otherPads = false;
     {
         const juce::ScopedTryLock tl(lock);
         if (tl.isLocked() && ! started) nf->v_lt_tried = 1;          // the window doesn't load the last sound by itself: that's done here, once
@@ -325,7 +332,14 @@ void NfProcessor::outside()
             }
         }
         const auto l = loadedName(); const juce::ScopedLock sn(namesLock); nowLoaded = l; foundNames.swapWith(found);
+        if (n.v_nsnd <= 0 || n.u_is_kit() == 0) { otherPads = ! padNames.isEmpty(); padNames.clear(); }
+        else if (n.v_kit_ok != 0)
+        {
+            juce::StringArray pads; for (int i = 0; i < 16; ++i) pads.add(juce::String::fromUTF8(n.text(n.u_padname(n.M[(long) n.v_pdt + i * 8 + 6])).c_str()));
+            if (pads != padNames) { padNames.swapWith(pads); otherPads = true; }
+        }
     }
+    if (otherPads && wrapperType != wrapperType_AudioUnit) updateHostDisplay(ChangeDetails().withProgramChanged(true));
     if (file > 0 && ! helper.load(file)) { loadingOne = false; showSound = 0; }                  // its lock comes before the engine's, so not in there
     // only if nobody has turned it again meanwhile
     if (showSound >= 0 && soundTodo == 0 && whole(outSound) == soundSeen) { showOutside(outSound, showSound); soundSeen = showSound; }

@@ -21,23 +21,31 @@ else()
 endif()
 set(NF_F "${NF_JUCE}/modules/juce_audio_plugin_client/juce_audio_plugin_client_VST3.cpp")
 file(READ "${NF_F}" NF_S)
-if(NOT NF_S MATCHES "nfLastBlock")
-  foreach(NF_PAIR
+foreach(NF_PAIR
       "if (! owner.vst3IsPlaying)|if (owner.nfPlaysOn()) nfLate.startTimer (600)@ else"
       "JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Param)|struct NfLate final : public Timer { explicit NfLate (Param& x) : p (x) {} void timerCallback() override { stopTimer()@ if (! p.owner.nfPlaysOn()) setValueAndNotifyIfChanged (p.param, (float) p.valueNormalized)@ } Param& p@ }@ NfLate nfLate { *this }@ JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Param)"
       "std::atomic<bool> vst3IsPlaying     { false },|std::atomic<uint32> nfLastBlock { 0 }@ bool nfPlaysOn() const { return vst3IsPlaying && Time::getMillisecondCounter() - nfLastBlock.load() <= 500@ } std::atomic<bool> vst3IsPlaying     { false },"
-      "juceVST3EditController->vst3IsPlaying = (processContext.state|juceVST3EditController->nfLastBlock = Time::getMillisecondCounter(), juceVST3EditController->vst3IsPlaying = (processContext.state")
+      "juceVST3EditController->vst3IsPlaying = (processContext.state|juceVST3EditController->nfLastBlock = Time::getMillisecondCounter(), juceVST3EditController->vst3IsPlaying = (processContext.state"
+      # and: when the drum pads get other names, the host is told to read them again
+      "void audioProcessorChanged (AudioProcessor*, const ChangeDetails& details) override|void nfNamesChanged() { if (FUnknownPtr<Vst::IUnitHandler> h (componentHandler)@ h != nullptr) h->notifyProgramListChange ((Vst::ProgramListID) audioProcessor->getProgramParamID(), Vst::kAllProgramInvalid)@ } void audioProcessorChanged (AudioProcessor*, const ChangeDetails& details) override"
+      "if (details.programChanged)|if (details.programChanged) nfNamesChanged()@ if (details.programChanged)")
     string(FIND "${NF_PAIR}" "|" NF_N)
     string(SUBSTRING "${NF_PAIR}" 0 ${NF_N} NF_A)
     math(EXPR NF_N "${NF_N} + 1")
     string(SUBSTRING "${NF_PAIR}" ${NF_N} -1 NF_B)
     string(REPLACE "@" ";" NF_B "${NF_B}")
+    string(FIND "${NF_S}" "${NF_B}" NF_I)      # done before
+    if(NOT NF_I LESS 0)
+      continue()
+    endif()
     string(FIND "${NF_S}" "${NF_A}" NF_I)
     if(NF_I LESS 0)
       message(FATAL_ERROR "JUCE has changed here: ${NF_A}")
     endif()
     string(REPLACE "${NF_A}" "${NF_B}" NF_S "${NF_S}")
   endforeach()
+file(READ "${NF_F}" NF_I)
+if(NOT NF_I STREQUAL NF_S)
   file(WRITE "${NF_F}" "${NF_S}")
 endif()
 set(NF_FORMATS VST3 Standalone)

@@ -14,7 +14,7 @@ local function main()
   want("loads", props():load_plugin(path) and props().plugin_loaded) wait(8)
   log("parameters", #props().plugin_device.parameters) local a = show("opened") want("opens with a sound by itself", a[1]:find("As loaded") ~= nil) want("whole instructions", a[4]:find("play notes") ~= nil, a[4])
   props().plugin_device.external_editor_visible = true wait(4) log("WINDOW") wait(8)
-  to("Sound", 6, 36) wait(6) want("Sound 6", show("sound")[1]:find("Crow") ~= nil) to("Sound type", 2, 18) wait(8) want("third type", show("type")[2] == "Snare")
+  to("Sound", 6, 36) wait(6) want("Sound 6", show("sound")[1]:find("Crow") ~= nil) to("Sound type", 2, 20) wait(8) want("third type", show("type")[2] == "Snare")
   to("Surprise", 2, 3) wait(12) want("Mega surprise comes back to Ready", show("mega")[3] == "Ready")
   local s = renoise.song() s.transport.bpm = 120 local l = s.patterns[1].tracks[1].lines for k = 0, 3 do local c = l[1 + k * 8].note_columns[1] c.note_string = "C-4" c.instrument_value = 0 end
   if os.getenv("NF_QUIET") then log("not played: this computer has no sound card") else s.transport:start(renoise.Transport.PLAYMODE_RESTART_PATTERN) wait(4) log("PLAYING") wait(8) s.transport:stop() end

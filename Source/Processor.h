@@ -55,6 +55,7 @@ public:
     static juce::String birdName(int);
     juce::RangedAudioParameter *outSound = nullptr, *outKind = nullptr, *outPress = nullptr, *outAbout = nullptr;
     juce::String soundText(int) const;
+    std::optional<juce::String> getNameForMidiNoteNumber(int note, int channel) override;      // the drum pads by name on the piano roll, in programs that ask for it
    #if NF_TEST
     NfEngine& engine() { return *nf; }
     int frames = 0; double frameSum = 0, frameMost = 0;               // how long the engine is held up by its window, in ms
@@ -80,7 +81,7 @@ private:
     std::atomic<int> soundSeen { 0 }, kindSeen { 0 }, pressSeen { 0 };                   // as last shown or acted on
     std::atomic<int> soundTodo { 0 }, kindTodo { -1 }, pressTodo { 0 }, pressing { 0 }, still { 0 }, since { 0 };
     std::atomic<bool> kindWaits { false }, loadingOne { false }, started { false }, startLoads { false }; juce::String chosen;
-    juce::CriticalSection namesLock; juce::String nowLoaded; juce::StringArray foundNames;
+    juce::CriticalSection namesLock; juce::String nowLoaded; juce::StringArray foundNames, padNames;
     static constexpr double settleTime = 12;                        // seconds of engine time: the slowest sound type (drum pads) needs 8.5
     double owed = 0; bool fresh = false, wasRendering = false;
     std::atomic<juce::uint32> lastBlock { 0 }, lastIdle { 0 }; std::atomic<bool> window { false };

@@ -1,8 +1,8 @@
 # songs for the test in REAPER: one saved state for each sound type, and what the plugin's own code plays from it.   python3 parts.py <nf_check> <folder>
 import sys, os, subprocess, wave, numpy as np
 C, D = map(os.path.abspath, sys.argv[1:3]); os.makedirs(D, exist_ok=True)
-NOTES = [(24000, 60), (72000, 64), (120000, 48), (168000, 67)]; KIT = {7: 6, 8: 0, 11: 9}
-for k in range(19):
+NOTES = [(24000, 60), (72000, 64), (120000, 48), (168000, 67)]; KIT = {7: 6, 8: 0, 11: 9, 19: 0, 20: 0}
+for k in range(21):
     r = np.random.default_rng(700 + k); n = 96000; t = np.arange(n) / 48000; x = np.zeros(n)
     for _ in range(8):
         a = int(r.integers(0, n - 9000)); u = t[:n - a]; x[a:] += np.exp(-u * r.uniform(2, 30)) * (np.sin(2 * np.pi * r.uniform(80, 2500) * u) + .4 * r.normal(size=n - a) * np.exp(-u * 20))

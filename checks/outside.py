@@ -29,7 +29,7 @@ J = {"scan": ["helper", "wait 1500", "list"], "first": S + ["list"] + N, "still"
   "window": S + ["window 960 640", "outside x_sound 3", "wait 5000", "list", "drop " + short, "wait 4000", "list", "close"],
   "songs": ["rate 48000", "save empty.bin", "helper", A, "outside x_sound 13", "outside x_kind 3", "audio 6000", "save one.bin", "outside x_sound 6", A, "list", "open one.bin", A, "list", "outside x_sound 14", "outside x_press 2", "turned", "open one.bin", "audio 5000", "list", "open empty.bin", A, "list"],
   "last": S + ["outside x_sound 5", "outside x_kind 3", "audio 5000"] + N + ["knob p_vol -36", "audio 5000"] + N + ["audio 5000", "list"]}
-for g in range(3): J["types%d" % g] = S + sum([["outside x_kind %d" % k, "audio 5000", "list"] for k in range(1 + g * 6, 7 + g * 6)], [])
+for g in range(4): J["types%d" % g] = S + sum([["outside x_kind %d" % k, "audio 5000", "list"] for k in range(1 + g * 6, min(7 + g * 6, 21))], [])
 with ThreadPoolExecutor(int(os.environ.get("JOBS", "4"))) as p: R = dict(zip(J, p.map(lambda k: run(k, J[k]), J)))
 R["last2"] = run("last2", ["rate 48000", "seed 5", "helper", A, "list"] + N + ["outside x_press 3", "audio 4000", "list"] + N, "last")
 E = lambda k, s, *w: run(k, ["rate 48000", "seed %d" % s, *w, "helper", "audio 5000", "list"] + N + ["audio 3000"], "last")
@@ -47,8 +47,8 @@ new = ("last2", "next1", "next2", "next3"); want("each new one opens with the re
 want("but with another sound every time, that plays", len({tuple(R[k][3]) for k in new}) == 4 and all(R[k][2][1] > .01 for k in new)); vol = lambda k, v: any(l.startswith("p_vol ") and all(abs(float(x) - v) < .05 for x in l.split()[1:]) for l in R[k][3]); V = lambda k: [l for l in R[k][3] if not l.startswith("p_vol")]; want("at its normal volume, however low the last one was", vol("last", -36) and all(vol(k, 0) for k in new))
 want("Back is the sound of the one before", len(R["last"][3]) >= 30 and V("last2") == V("last") and is_(L["last2"][1], "0. As loaded: Crane", "Bass"))
 print("     loudest:", *["%.3f" % R[k][2][1] for k in new])
-names = "Kick,Snare,Bass,Mallet,Keys,Lead,Hi-hats,16-pad drum kit,Strings,Riser,Crash cymbals,Pad,808,Choir,Organ,Flute,Drone,Downer".split(",")
-want("every sound type", [x["Sound type"] for g in range(3) for x in L["types%d" % g]] == names and all(x["Surprise"] == "Ready" and x["end"].startswith("kind %d " % (g * 6 + i + 1)) for g in range(3) for i, x in enumerate(L["types%d" % g])))
+names = "Kick,Snare,Bass,Mallet,Keys,Lead,Hi-hats,16-pad drum kit,Strings,Riser,Crash cymbals,Pad,808,Choir,Organ,Flute,Drone,Downer,Kicks,Snares".split(",")
+want("every sound type", [x["Sound type"] for g in range(4) for x in L["types%d" % g]] == names and all(x["Surprise"] == "Ready" and x["end"].startswith("kind %d " % (g * 6 + i + 1)) for g in range(4) for i, x in enumerate(L["types%d" % g])))
 if bad:
     for k, x in L.items(): print("    ", k, R[k][0], ["%.3f" % v for v in R[k][2]], *[" | ".join(v for n, v in l.items() if n not in ("About",)) for l in x], sep="\n       ")
 print("     longest wait after the usual one: %.1f s" % (max(slow) / 1000)); print("OUTSIDE:", "all right" if not bad else "WRONG: " + ", ".join(bad)); sys.exit(bool(bad))

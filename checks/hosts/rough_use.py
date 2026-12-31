@@ -13,7 +13,7 @@ while time.time() < end:
     if a == "knob":
         for k in r.sample([k for k in K if k not in skip and k not in ("sound", "sound_type", "surprise")], 3): K[k].raw_value = r.choice([0, 1, r.random()])
     if a == "sound": K["sound"].raw_value = r.randint(0, 36) / 36
-    if a == "type": K["sound_type"].raw_value = r.randint(0, 18) / 18
+    if a == "type": K["sound_type"].raw_value = r.randint(0, 20) / 20
     if a == "surprise": K["surprise"].raw_value = r.randint(1, 3) / 3
     if a == "save": S = (S + [p.raw_state])[-6:]
     if a == "open" and S: p.raw_state = r.choice(S)

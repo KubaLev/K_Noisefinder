@@ -10,7 +10,7 @@ def run(name, orders, own):
     open(f"{D}/{name}.txt", "w").write("\n".join(orders) + "\n")
     q = subprocess.run([C, name + ".txt", name + ".raw"], cwd=D, env=dict(os.environ, K_NOISEFINDER_FOLDER=D + "/" + own, HOME=D), capture_output=True, text=True, encoding="utf-8", timeout=120)
     if q.returncode: print("WRONG", name, "ended with", q.returncode, q.stderr[-300:])
-    return [l for l in q.stdout.split("\n") if l.startswith(("list:", "loudest", "idle:"))]
+    return [l for l in q.stdout.split("\n") if l.startswith(("list:", "loudest", "idle:", "pads:"))]
 def check(ok, what, *more):
     global bad; bad += not ok; print("ok   " if ok else "WRONG", what, *([] if ok else more), flush=True)
 # two instruments at the same time; the first changes only a knob after the second has written its own sound
@@ -35,6 +35,9 @@ l = run("stop", ["rate 48000", "helper", "load one.wav", "audio 3000", "press ki
 top = [float(x.split()[1]) for x in l]; check(len(top) == 4 and top[1] > 0.003 and top[3] < 1e-4, "stop means silence", l)
 # a state asked for before the host has started it: only the knobs, and it still opens with a sound of its own
 l = run("early", ["knob p_tone 30", "save e.bin", "rate 48000", "helper", "open e.bin", "audio 3000", "list"], "e"); check(l and "sound 0 " not in l[0] and "Nothing" not in l[0], "a state from before the start", l)
+# the drum pads' names, for the piano roll: another kit, other names; a sound without pads has none; a song opened again has them
+l = run("names", ["rate 48000", "helper", "load one.wav", "audio 3000"] + sum([[f"press kind {k}", "audio 4000", "pads"] for k in (12, 20, 3)], []) + ["press kind 21", "audio 4000", "save n.bin", "open n.bin", "audio 1500", "pads"], "n")
+check(len(l) == 4 and all(x in l[0] for x in ("36=Splash;", "41=Vintage crash;", "47=China;", "51=Crash ride;")) and "36=Punchy kick;" in l[1] and l[2].strip() == "pads:" and "37=Tight snare;" in l[3] and "52=" not in l[0], "names of the drum pads", l)
 # how long the first moment of a song takes, for each kind of table
 l = run("first", sum([["rate 48000"] if k == 0 else [] for k in range(1)], []) + ["helper", "load one.wav", "audio 3000"] + sum([[f"press kind {k}", "audio 2500", f"save k{k}.bin"] for k in (1, 8, 13)], []), "f")
 for k in (1, 8, 13): print("     opening kind", k, run("open%d" % k, ["rate 48000", f"open k{k}.bin", "loudest 50", f"open k{k}.bin", "loudest 50"], "f"))
