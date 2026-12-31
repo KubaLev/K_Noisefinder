@@ -12,7 +12,13 @@ local function main()
   kind(11) after("crash cymbals", { 12 })
   local item = r.CreateNewMIDIItemInProj(tr, 0, 4, false) local t = r.GetActiveTake(item) for i, k in ipairs { 36, 41, 47, 51 } do r.MIDI_InsertNote(t, false, false, i * 480, i * 480 + 240, 0, k, 100, true) end
   r.SetMediaItemSelected(item, true) r.Main_OnCommand(40153, 0) wait(2) local ed = r.MIDIEditor_GetActive() if ed then r.MIDIEditor_OnCommand(ed, 40454) end wait(1) pic("1 crash cymbals")
-  kind(19) after("kicks", { 4, 8, 16, 24 }) pic("2 kicks") kind(2) after("bass", { 6, 12 })
+  local function often(n) for i = 1, n do wait(1) if ed then r.MIDIEditor_OnCommand(ed, 40139 - (i % 2)) end names() end end      -- the piano roll is drawn again and again
+  kind(19) wait(12) log("kicks, not asked before:", names()) often(20) log("kicks, asked 20 times:", names()) pic("2 kicks")
+  r.TrackFX_Show(tr, fx, 3) wait(3) log("window opened:", names()) r.TrackFX_Show(tr, fx, 2) wait(2)
+  r.TrackFX_SetEnabled(tr, fx, false) wait(1) r.TrackFX_SetEnabled(tr, fx, true) wait(1) log("off and on:", names())
+  r.CSurf_OnPlay() wait(3) r.CSurf_OnStop() wait(1) log("played:", names())
+  r.SetTrackMIDINoteNameEx(0, tr, 100, 0, "x") wait(1) log("a name of the track's own:", names())
+  r.TrackFX_SetOffline(tr, fx, true) wait(1) r.TrackFX_SetOffline(tr, fx, false) wait(6) log("offline and back:", names()) kind(2) after("bass", { 12 })
   kind(20) after("snares", { 12 }) if ed then r.MIDIEditor_OnCommand(ed, 2) end
   r.Main_SaveProjectEx(0, OUT .. "/s.rpp", 0) r.Main_openProject("noprompt:" .. OUT .. "/s.rpp") tr = r.GetTrack(0, 0) after("snares, song opened again", { 1, 8 })
   r.SetMediaItemSelected(r.GetTrackMediaItem(tr, 0), true) r.Main_OnCommand(40153, 0) wait(2) pic("3 snares opened again")
