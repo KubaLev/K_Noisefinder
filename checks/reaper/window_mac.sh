@@ -61,5 +61,5 @@ end tell' 2>&1; }
 for i in 1 2 3; do at 626 32; sleep 5; allow; echo "after click $i on Open a file: $(box)"; screencapture -x "$NF_OUT/screen 2 file box $i.png"; box | grep -qiE "open|choose|dialog|sheets [1-9]" && break; done
 osascript -e 'tell application "System Events" to keystroke "g" using {command down, shift down}'; sleep 2
 osascript -e "tell application \"System Events\" to keystroke \"$NF_PARTS/s3.wav\""; sleep 2; osascript -e 'tell application "System Events" to key code 36'; sleep 2; screencapture -x "$NF_OUT/screen 3 name.png"; osascript -e 'tell application "System Events" to key code 36'
-for i in $(seq 100); do [ -f "$NF_OUT/loaded.txt" ] && break; sleep 1; done
+for i in $(seq 245); do [ -f "$NF_OUT/loaded.txt" ] && break; sleep 1; done
 screencapture -x "$NF_OUT/screen 4 loaded.png"

@@ -47,13 +47,13 @@ NfProcessor::NfProcessor() : AudioProcessor(BusesProperties().withOutput("Output
     // The four outside the window. Together with the others there are never more than 64: Ableton Live shows no parameters by itself when there are more
     auto add = [this](juce::RangedAudioParameter* p) { addParameter(p); return p; };
     outSound = add(new Places(juce::ParameterID("x_sound", 2), "Sound", 0, places, 0, juce::AudioParameterIntAttributes()
-        .withStringFromValueFunction([this](int v, int most) { return soundText(v).substring(0, juce::jmax(1, most)); })
+        .withStringFromValueFunction([this](int v, int most) { return soundText(v).substring(0, most > 0 ? most : 1000); })
         .withValueFromStringFunction([this](const juce::String& t) { const auto s = t.trim(); if (s.isNotEmpty() && s.containsOnly("0123456789.")) return juce::jlimit(0, places, s.getIntValue()); for (int i = 1; i <= places && s.isNotEmpty(); ++i) if (soundText(i).containsIgnoreCase(s)) return i; return 0; })));
     juce::StringArray kinds; for (int i = 0; i < NfEngine::kindCount; ++i) kinds.add(NfEngine::kindNames[i]);
     outKind = add(new juce::AudioParameterChoice(juce::ParameterID("x_kind", 2), "Sound type", kinds, 0));
     outPress = add(new juce::AudioParameterChoice(juce::ParameterID("x_press", 2), "Surprise", { "Ready", "Surprise me", "Mega surprise me", "Back" }, 0));
     outAbout = add(new Places(juce::ParameterID("x_about", 2), "About", 0, 1, 0, juce::AudioParameterIntAttributes()
-        .withStringFromValueFunction([](int, int most) { return juce::String("Choose Sound, then Sound type. Surprise makes a new version and reads Ready when it is done. Then play notes.").substring(0, juce::jmax(1, most)); })));
+        .withStringFromValueFunction([](int, int most) { return juce::String("Choose Sound, then Sound type. Surprise makes a new version and reads Ready when it is done. Then play notes.").substring(0, most > 0 ? most : 1000); })));
     jassert(getParameters().size() <= 64);
    #if NF_TEST
     nf->seed(0x4141f00d);      // the check needs the same random numbers on both sides

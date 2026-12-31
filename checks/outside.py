@@ -35,6 +35,7 @@ R["last2"] = run("last2", ["rate 48000", "seed 5", "helper", A, "list"] + N + ["
 E = lambda k, s, *w: run(k, ["rate 48000", "seed %d" % s, *w, "helper", "audio 5000", "list"] + N + ["audio 3000"], "last")
 for k, s, w in (("next1", 6, ()), ("next2", 7, ()), ("next3", 8, ("window 960 640",))): R[k] = E(k, s, *w)
 want("nothing crashed", all(r[0] == 0 for r in R.values())); L = {k: r[1] for k, r in R.items()}
+want("whole texts for an Audio Unit too, which asks for length 0", L["first"][0]["About"].endswith("Then play notes."))
 want("only being looked at: nothing loads", L["scan"][0]["Sound"] == "0. Nothing loaded"); want("not more than 64 parameters", int(L["scan"][0]["end"].split()[-1]) <= 63)      # and the host's own Bypass
 want("a new one opens with a bird, and plays", L["first"][0]["Sound"] == "0. As loaded: Robin" and R["first"][2][-1] > .01); want("also when the host sends no audio", L["still"][0]["Sound"] == "0. As loaded: Robin")
 c = L["choose"]; want("a wish shows until it's done", c[0]["Surprise"] == "Mega surprise me"); want("bird, type and surprise in one go", is_(c[1], "6. Bird: Crow", "Bass") and R["choose"][2][2] > .01)
