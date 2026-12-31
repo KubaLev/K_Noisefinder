@@ -55,6 +55,7 @@ NfEditor::NfEditor(NfProcessor& q) : AudioProcessorEditor(q), juce::Thread("K_No
 
 NfEditor::~NfEditor()
 {
+    juce::PopupMenu::dismissAllActiveMenus();       // Esc closes the whole window in REAPER on a Mac: a menu that was open would stay on the screen for ever
     signalThreadShouldExit(); notify(); answered.signal(); stopThread(10000);
     p.menu = nullptr; p.windowOpen(false); p.helper.say = nullptr; p.helper.askName = nullptr; p.helper.window = nullptr;
     box.reset(); setLookAndFeel(nullptr);

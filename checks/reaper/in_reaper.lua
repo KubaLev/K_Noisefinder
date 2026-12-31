@@ -60,7 +60,7 @@ local function main()
   if fx < 0 then log("NOT FOUND by REAPER") return end
   local _, nm = r.TrackFX_GetFXName(tr, fx, "") log("opened", nm, string.format("in %.2f s,", r.time_precise() - a), r.TrackFX_GetNumParams(tr, fx), "knobs, audio running:", r.Audio_IsRunning())
   r.TrackFX_Show(tr, fx, 3) wait(3) local empty, was = floats(), -1 while empty ~= was do wait(2) was = empty empty = floats() end log("saved numbers with the first sound", empty) wr(OUT .. "/ready.txt", "window open")
-  a = r.time_precise() while math.abs(floats() - empty) < 1000 and r.time_precise() - a < 240 do wait(.5) end
+  a = r.time_precise() while math.abs(floats() - empty) < 1000 and r.time_precise() - a < 240 do wait(.5) if not r.TrackFX_GetFloatingWindow(tr, fx) then wait(5) r.TrackFX_Show(tr, fx, 3) log("the window was shut, opened again") wait(1) end end
   local by = math.abs(floats() - empty) >= 1000 log(by and "LOADED through the window" or "NOT LOADED through the window", string.format("after %.0f s,", r.time_precise() - a), floats(), "numbers") wait(8) wr(OUT .. "/loaded.txt", "x") wait(3)
   if by then
     notes { { .5, 60 }, { 1.5, 64 }, { 2.5, 48 }, { 3.5, 67 } } knob("Variation", 0) knob("Vibrato (", 0) knob("Quantise strength", 0) wait(2) render("user before", 6)
