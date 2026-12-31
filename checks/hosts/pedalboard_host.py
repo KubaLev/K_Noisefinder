@@ -10,7 +10,7 @@ def want(w,ok,x=""): print("ok   " if ok else "WRONG",w,x); ok or bad.append(w)
 N=[Message("note_on",note=60,velocity=100,time=.2),Message("note_off",note=60,time=.7),Message("note_on",note=67,velocity=100,time=1),Message("note_off",note=67,time=1.5)]
 def opened():
     q=load_plugin(P); q.raw_state=S
-    if AU: settle(q,5)
+    if AU: settle(q,12)
     return q
 p=load_plugin(P); time.sleep(.2); want("name and maker",p.name=="K_Noisefinder",(p.name,p.manufacturer_name,p.version,len(p.parameters)))
 want("is an instrument",p.is_instrument); print([k for k in p.parameters][-6:])
